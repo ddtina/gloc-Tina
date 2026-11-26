@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-store">
 <meta http-equiv="Pragma" content="no-cache">
+<meta name="robots" content="noindex, nofollow, noarchive">
 <title>Global Live Ops Center</title>
 <style>
 :root{
@@ -82,6 +83,18 @@ a{color:var(--primary);text-decoration:none}
 .tabs button.on{background:var(--primary);color:#fff}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .toolbar input,.toolbar select{padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:13px;min-height:38px}
+/* 可排序表头 */
+th.sortable{cursor:pointer;user-select:none}
+th.sortable:hover{color:var(--primary);background:#eef2f7}
+th.sorted{color:var(--primary);background:#eff6ff}
+
+/* 表格横向滚动：全局生效（之前只写在手机断点里，桌面端被裁切） */
+.table-scroll{width:100%;overflow-x:auto;overflow-y:visible;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:#cbd5e1 #f1f5f9}
+.table-scroll::-webkit-scrollbar{height:10px}
+.table-scroll::-webkit-scrollbar-track{background:#f1f5f9;border-radius:5px}
+.table-scroll::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:5px}
+.table-scroll::-webkit-scrollbar-thumb:hover{background:#94a3b8}
+
 table{width:100%;border-collapse:collapse}
 th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--border);font-size:13px;white-space:nowrap}
 th{background:#f8fafc;color:var(--muted);font-weight:500;font-size:12px;position:sticky;top:0}
@@ -276,7 +289,7 @@ const CONFIG = {
 const T = {
   zh: {
     app:'Global Live Ops', sub:'海外直播运营工作台',
-    nav_dash:'驾驶舱', nav_tasks:'任务', nav_agency:'公会中心', nav_team:'团队中心',
+    nav_dash:'驾驶舱', nav_tasks:'任务', nav_hosts:'主播', nav_agency:'公会中心', nav_team:'团队中心',
     logout:'退出登录', refresh:'刷新', lang:'EN',
     login_title:'登录工作台', login_sub:'用你在 Supabase 建的账号登录',
     email:'邮箱', password:'密码', login:'登录', logging_in:'登录中…',
@@ -323,7 +336,7 @@ const T = {
   },
   en: {
     app:'Global Live Ops', sub:'Overseas Live Streaming Ops',
-    nav_dash:'Dashboard', nav_tasks:'Tasks', nav_agency:'Agencies', nav_team:'Team',
+    nav_dash:'Dashboard', nav_tasks:'Tasks', nav_hosts:'Hosts', nav_agency:'Agencies', nav_team:'Team',
     logout:'Sign out', refresh:'Refresh', lang:'中文',
     login_title:'Sign in', login_sub:'Use the account you created in Supabase',
     email:'Email', password:'Password', login:'Sign in', logging_in:'Signing in…',
@@ -411,6 +424,16 @@ const state = {
   anCC: 'IN',
   anChart: 'top_grossing',
   androidRows: null,
+  teamTab: 'tree',
+  roCountry: '',
+  roPosition: '',
+  roStatus: '',
+  roSearch: '',
+  sort: { key: '', dir: 'asc' },
+  hostSearch: '',
+  hostCountry: '',
+  hostAgency: '',
+  hostActiveOnly: false,
   scriptStage: '',
   scriptLang: '',
   scriptSearch: '',
@@ -526,7 +549,7 @@ async function loadAll(){
   try{
     const r = await Promise.all([
       api('/rest/v1/agencies?select=*&order=name.asc'),
-      api('/rest/v1/staff?select=id,staff_code,name,role,manager_id,employment_status,join_date,probation_end_date,country_code&order=name.asc'),
+      api('/rest/v1/staff?select=*&order=name.asc'),
       api('/rest/v1/countries?select=code,name_cn,name_en,currency,timezone'),
       api('/rest/v1/v_agency_latest_metrics?select=agency_id,period,host_total,host_active,host_live_days,revenue'),
       api('/rest/v1/v_agency_health?select=agency_id,health,host_active,prev_host_active&order=health.asc'),
@@ -534,7 +557,7 @@ async function loadAll(){
       api('/rest/v1/sensitive_rules?select=*&order=country_code.asc'),
       api('/rest/v1/payment_methods?select=*&order=country_code.asc'),
       api('/rest/v1/scripts?select=*&order=created_at.desc'),
-      api('/rest/v1/hosts?select=id,agency_id,is_active'),
+      api('/rest/v1/hosts?select=*&order=nickname.asc'),
       api('/rest/v1/tasks?select=*&order=created_at.desc')
     ]);
     state.data.agencies = r[0] || [];
@@ -652,11 +675,12 @@ function renderShell(){
     ['dash','📊','nav_dash'],
     ['tasks','✅','nav_tasks'],
     ['agency','🏢','nav_agency'],
-    ['scripts','💬','nav_scripts'],
-    ['ai','🤖','nav_ai'],
+    ['hosts','🎤','nav_hosts'],
     ['team','👥','nav_team'],
+    ['scripts','💬','nav_scripts'],
     ['loc','🌍','nav_loc'],
     ['rank','📈','nav_rank'],
+    ['ai','🤖','nav_ai'],
     ['settings','⚙️','nav_settings']
   ];
   var navHtml = nav.map(function(n){
@@ -664,7 +688,7 @@ function renderShell(){
       '<span class="ic">' + n[1] + '</span><span class="lbl">' + t(n[2]) + '</span></button>';
   }).join('');
 
-  var titleMap = { dash:'nav_dash', tasks:'nav_tasks', agency:'nav_agency', scripts:'nav_scripts', ai:'nav_ai', team:'nav_team', loc:'nav_loc', rank:'nav_rank', settings:'nav_settings' };
+  var titleMap = { dash:'nav_dash', tasks:'nav_tasks', agency:'nav_agency', hosts:'nav_hosts', scripts:'nav_scripts', ai:'nav_ai', team:'nav_team', loc:'nav_loc', rank:'nav_rank', settings:'nav_settings' };
 
   return '' +
   '<div class="sidebar">' +
@@ -673,7 +697,7 @@ function renderShell(){
     '<div class="sidebar-foot">' +
       '<div style="margin-bottom:6px">' + esc(state.session.email || '') + '</div>' +
       '<button id="btn-logout">' + t('logout') + '</button>' +
-      '<span style="color:#3f5f7a;font-size:11px;margin-left:8px">v3.2</span>' +
+      '<span style="color:#3f5f7a;font-size:11px;margin-left:8px">v3.8</span>' +
     '</div>' +
   '</div>' +
   '<div class="main">' +
@@ -696,12 +720,13 @@ function renderPage(){
   var hasDemo = state.data.agencies.some(function(a){ return a.is_demo; });
   if(hasDemo && !state.loading) html += '<div class="banner">' + t('demo') + '</div>';
   if(state.loading) return html + '<div class="loading">' + t('loading') + '</div>';
-  if(state.page !== 'settings' && state.page !== 'loc' && state.page !== 'rank' && state.page !== 'scripts' && state.page !== 'ai' && state.page !== 'tasks' && !state.data.agencies.length && !state.err){
+  if(state.page !== 'settings' && state.page !== 'loc' && state.page !== 'rank' && state.page !== 'scripts' && state.page !== 'ai' && state.page !== 'tasks' && state.page !== 'hosts' && state.page !== 'team' && !state.data.agencies.length && !state.err){
     return html + '<div class="empty">' + t('no_data') + '</div>';
   }
   if(state.page === 'dash')  html += renderDash();
   else if(state.page === 'tasks') html += renderTasks();
   else if(state.page === 'agency') html += renderAgency();
+  else if(state.page === 'hosts')  html += renderHosts();
   else if(state.page === 'scripts') html += renderScripts();
   else if(state.page === 'ai')      html += renderAi();
   else if(state.page === 'team')   html += renderTeam();
@@ -1011,7 +1036,7 @@ function renderAgency(){
 
   html += '<div class="panel">' +
     '<div class="panel-h">' +
-      '<input id="kw" placeholder="' + t('search') + '（含备注）" value="' + esc(state.keyword) + '" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;min-width:200px;flex:1">' +
+      '<input id="kw" placeholder="' + t('search') + '（含备注）" value="' + esc(state.keyword) + '" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;min-width:180px;max-width:300px;flex:1">' +
       '<select id="fct">' + cOpts + '</select>' +
       '<select id="fsrc">' + sOpts + '</select>' +
       '<select id="fst">' + stOpts + '</select>' +
@@ -1026,6 +1051,31 @@ function renderAgency(){
 }
 
 var PAGE_SIZE = 50;
+
+/* ---------- 表格排序 ---------- */
+function sortTh(label, key, numeric){
+  var on = state.sort.key === key;
+  var arrow = on ? (state.sort.dir === 'asc' ? ' ↑' : ' ↓') : '';
+  var cls = (numeric ? 'num ' : '') + 'sortable' + (on ? ' sorted' : '');
+  return '<th class="' + cls + '" data-sort="' + key + '" data-num="' + (numeric ? '1' : '0') + '">' +
+    label + arrow + '</th>';
+}
+
+function sortList(list, getter, numKeys){
+  var s = state.sort;
+  if(!s.key) return list;
+  var d = s.dir === 'asc' ? 1 : -1;
+  var isNum = (numKeys || []).indexOf(s.key) >= 0;
+  return list.slice().sort(function(a, b){
+    var va = getter(a, s.key), vb = getter(b, s.key);
+    if(isNum){
+      va = Number(va || 0); vb = Number(vb || 0);
+      return (va - vb) * d;
+    }
+    return String(va === null || va === undefined ? '' : va)
+      .localeCompare(String(vb === null || vb === undefined ? '' : vb)) * d;
+  });
+}
 
 function filteredAgencies(activeMode){
   var list = state.data.agencies.filter(function(a){
@@ -1116,13 +1166,17 @@ function bindListEvents(){
 function tableProspect(){
   var all = filteredAgencies(false);
   if(!all.length) return '<div class="empty">' + t('no_data') + '</div>';
+  all = sortList(all, function(a, k){ return a[k]; }, []);
   var p = pageOf(all);
   var h = '<div class="count-line">筛选结果 ' + p.total + ' 条' + (p.pages > 1 ? '，第 ' + state.listPage + '/' + p.pages + ' 页' : '') + '</div>' +
     '<div class="table-scroll"><table><thead><tr>' +
-    '<th>' + t('col_name') + '</th><th>' + t('col_country') + '</th><th>' + t('col_contact') + '</th>' +
-    '<th>原平台</th><th>备注</th><th>' + t('col_status') + '</th><th>' + t('col_next') + '</th>' +
+    '<th style="width:52px">#</th>' +
+    sortTh(t('col_name'), 'name') + sortTh(t('col_country'), 'country_code') +
+    '<th>' + t('col_contact') + '</th><th>原平台</th><th>备注</th>' +
+    sortTh(t('col_status'), 'status') + sortTh(t('col_next'), 'next_followup_at') +
     '</tr></thead><tbody>';
-  p.rows.forEach(function(a){
+  p.rows.forEach(function(a, idx){
+    var rowno = (p.start + idx + 1);
     var nf = a.next_followup_at ? String(a.next_followup_at).slice(0,10) : '—';
     var overdue = a.next_followup_at && new Date(a.next_followup_at) < new Date();
     var col = (STATUS[a.status] || {c:'#94a3b8'}).c;
@@ -1130,6 +1184,7 @@ function tableProspect(){
       return '<option value="' + k + '"' + (a.status === k ? ' selected' : '') + '>' + (state.lang === 'zh' ? STATUS[k].zh : STATUS[k].en) + '</option>';
     }).join('');
     h += '<tr data-edit="' + a.id + '" style="cursor:pointer">' +
+      '<td class="muted">' + rowno + '</td>' +
       '<td>' + esc(a.name || '（未命名）') + '</td>' +
       '<td>' + countryName(a.country_code) + '</td>' +
       '<td>' + esc(a.whatsapp || a.email || '—') + '</td>' +
@@ -1145,16 +1200,28 @@ function tableProspect(){
 function tableActive(){
   var all = filteredAgencies(true);
   if(!all.length) return '<div class="empty">' + t('no_data') + '</div>';
+  all = sortList(all, function(a, k){
+    if(k === 'name' || k === 'country_code') return a[k];
+    var m = metricOf(a.id) || {};
+    return m[k];
+  }, ['host_total', 'host_active', 'host_live_days', 'revenue']);
   var p = pageOf(all);
   var h = '<div class="count-line">筛选结果 ' + p.total + ' 条' + (p.pages > 1 ? '，第 ' + state.listPage + '/' + p.pages + ' 页' : '') + '</div>' +
     '<div class="table-scroll"><table><thead><tr>' +
-    '<th>' + t('col_name') + '</th><th>' + t('col_country') + '</th><th>' + t('col_owner') + '</th>' +
-    '<th class="num">' + t('col_hosts') + '</th><th class="num">' + t('col_active') + '</th>' +
-    '<th class="num">' + t('col_days') + '</th><th class="num">' + t('col_rev') + '</th><th>' + t('col_health') + '</th>' +
+    '<th style="width:52px">#</th>' +
+    sortTh(t('col_name'), 'name') + sortTh(t('col_country'), 'country_code') +
+    '<th>' + t('col_owner') + '</th>' +
+    sortTh(t('col_hosts'), 'host_total', true) +
+    sortTh(t('col_active'), 'host_active', true) +
+    sortTh(t('col_days'), 'host_live_days', true) +
+    sortTh(t('col_rev'), 'revenue', true) +
+    '<th>' + t('col_health') + '</th>' +
     '</tr></thead><tbody>';
-  p.rows.forEach(function(a){
+  p.rows.forEach(function(a, idx){
+    var rowno = (p.start + idx + 1);
     var m = metricOf(a.id) || {};
     h += '<tr data-edit="' + a.id + '" style="cursor:pointer">' +
+      '<td class="muted">' + rowno + '</td>' +
       '<td>' + esc(a.name || '（未命名）') + '</td>' +
       '<td>' + countryName(a.country_code) + '</td>' +
       '<td>' + ownerLabel(a) + '</td>' +
@@ -1168,13 +1235,188 @@ function tableActive(){
   return h + '</tbody></table></div>' + pagerHtml(p);
 }
 
+/* ---------- 主播 ---------- */
+function agencyName(id){
+  var a = state.data.agencies.filter(function(x){ return x.id === id; })[0];
+  return a ? a.name : '—';
+}
+
+function renderHosts(){
+  var all = state.data.hosts;
+  var list = all.slice();
+  if(state.hostCountry) list = list.filter(function(h){ return h.country_code === state.hostCountry; });
+  if(state.hostAgency) list = list.filter(function(h){ return h.agency_id === state.hostAgency; });
+  if(state.hostActiveOnly) list = list.filter(function(h){ return h.is_active; });
+  if(state.hostSearch){
+    var k = state.hostSearch.toLowerCase();
+    list = list.filter(function(h){
+      return (h.nickname || '').toLowerCase().indexOf(k) >= 0 || (h.host_code || '').toLowerCase().indexOf(k) >= 0;
+    });
+  }
+  list = sortList(list, function(x, kk){ return x[kk]; }, ['live_days', 'total_hours', 'revenue', 'income']);
+
+  var act = all.filter(function(h){ return h.is_active; }).length;
+  var noAgency = all.filter(function(h){ return !h.agency_id; }).length;
+
+  var h = '<div class="cards">' +
+    card('主播总数', all.length, '') +
+    card('活跃主播', act, '') +
+    card('未绑定公会', noAgency, noAgency ? '建议补上归属' : '全部已归属') +
+  '</div>';
+
+  var cSeen = {}, cList = [];
+  all.forEach(function(x){ if(x.country_code && !cSeen[x.country_code]){ cSeen[x.country_code] = 1; cList.push(x.country_code); } });
+  cList.sort();
+
+  var cOpts = '<option value="">全部国家</option>' + cList.map(function(c){
+    return '<option value="' + c + '"' + (state.hostCountry === c ? ' selected' : '') + '>' + countryName(c) + '</option>';
+  }).join('');
+
+  var aOpts = '<option value="">全部公会</option>' + state.data.agencies.slice()
+    .sort(function(x, y){ return String(x.name || '').localeCompare(String(y.name || '')); })
+    .map(function(a){
+      return '<option value="' + a.id + '"' + (state.hostAgency === a.id ? ' selected' : '') + '>' + esc(a.name || '未命名') + '</option>';
+    }).join('');
+
+  h += '<div class="panel"><div class="panel-h">' +
+    '<input id="hs-q" placeholder="搜索昵称 / 主播ID" value="' + esc(state.hostSearch) + '" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;min-width:170px;flex:1">' +
+    '<select id="hs-cc">' + cOpts + '</select>' +
+    '<select id="hs-ag">' + aOpts + '</select>' +
+    '<label class="chk"><input type="checkbox" id="hs-act"' + (state.hostActiveOnly ? ' checked' : '') + '> 只看活跃</label>' +
+    '<button class="btn btn-sm" id="hs-add">+ 新增主播</button>' +
+  '</div><div class="count-line">筛选结果 ' + list.length + ' 人</div><div class="panel-b">';
+
+  if(!list.length){
+    h += '<div class="empty">' + (all.length ? '没有匹配的主播' : '还没有主播数据<br><span style="font-size:12px">现在可以手动录入，也可以等入职后从平台导出再导入</span>') + '</div>';
+  }else{
+    h += '<div class="table-scroll"><table><thead><tr>' +
+      '<th style="width:52px">#</th>' +
+      '<th>主播ID</th>' + sortTh('昵称', 'nickname') + sortTh('国家', 'country_code') +
+      '<th>所属公会</th>' + sortTh('签约日', 'sign_date') +
+      sortTh('开播天数', 'live_days', true) + sortTh('直播时长', 'total_hours', true) +
+      sortTh('流水', 'revenue', true) + sortTh('收益', 'income', true) +
+      '<th>状态</th><th style="width:66px"></th>' +
+      '</tr></thead><tbody>';
+    list.forEach(function(x, idx){
+      h += '<tr>' +
+        '<td class="muted">' + (idx + 1) + '</td>' +
+        '<td class="muted">' + esc(x.host_code || '—') + '</td>' +
+        '<td><b>' + esc(x.nickname || '—') + '</b></td>' +
+        '<td>' + (x.country_code ? countryName(x.country_code) : '—') + '</td>' +
+        '<td>' + esc(x.agency_id ? agencyName(x.agency_id) : '—') + '</td>' +
+        '<td class="muted">' + (x.sign_date || '—') + '</td>' +
+        '<td class="num">' + fmtNum(x.live_days) + '</td>' +
+        '<td class="num">' + fmtNum(x.total_hours) + '</td>' +
+        '<td class="num">' + fmtNum(x.revenue) + '</td>' +
+        '<td class="num">' + fmtNum(x.income) + '</td>' +
+        '<td>' + (x.is_active ? '<span style="color:#16a34a">活跃</span>' : '<span class="muted">不活跃</span>') + '</td>' +
+        '<td><button class="btn btn-line btn-sm" data-hedit="' + x.id + '">编辑</button></td>' +
+      '</tr>';
+    });
+    h += '</tbody></table></div>';
+  }
+  h += '</div></div>';
+  return h;
+}
+
+function openHostForm(id){
+  var x = id ? state.data.hosts.filter(function(v){ return v.id === id; })[0] : null;
+
+  var cOpts = '<option value="">—</option>' + state.data.countries.map(function(c){
+    var nm = state.lang === 'zh' ? (c.name_cn || c.name_en) : (c.name_en || c.name_cn);
+    return '<option value="' + c.code + '"' + (x && x.country_code === c.code ? ' selected' : '') + '>' + esc(nm) + '</option>';
+  }).join('');
+
+  var aOpts = '<option value="">未绑定</option>' + state.data.agencies.slice()
+    .sort(function(p, q){ return String(p.name || '').localeCompare(String(q.name || '')); })
+    .map(function(a){
+      return '<option value="' + a.id + '"' + (x && x.agency_id === a.id ? ' selected' : '') + '>' + esc(a.name || '未命名') + '</option>';
+    }).join('');
+
+  var h = '<h3>' + (x ? '编辑主播 · ' + esc(x.nickname) : '新增主播') + '</h3><div class="form-grid">' +
+    '<div class="fld"><label>主播ID *</label><input id="hd-code" value="' + esc(x ? x.host_code : '') + '" placeholder="平台主播 ID"></div>' +
+    '<div class="fld"><label>昵称 *</label><input id="hd-nick" value="' + esc(x ? x.nickname : '') + '"></div>' +
+    '<div class="fld"><label>国家</label><select id="hd-cc">' + cOpts + '</select></div>' +
+    '<div class="fld"><label>所属公会</label><select id="hd-ag">' + aOpts + '</select></div>' +
+    '<div class="fld"><label>签约日期</label><input id="hd-sign" type="date" value="' + (x && x.sign_date ? x.sign_date : '') + '"></div>' +
+    '<div class="fld"><label>开播天数</label><input id="hd-days" type="number" min="0" value="' + (x && x.live_days != null ? x.live_days : '') + '"></div>' +
+    '<div class="fld"><label>直播时长（小时）</label><input id="hd-hours" type="number" min="0" step="0.1" value="' + (x && x.total_hours != null ? x.total_hours : '') + '"></div>' +
+    '<div class="fld"><label>流水（本币）</label><input id="hd-rev" type="number" min="0" step="0.01" value="' + (x && x.revenue != null ? x.revenue : '') + '"></div>' +
+    '<div class="fld"><label>主播收益（本币）</label><input id="hd-income" type="number" min="0" step="0.01" value="' + (x && x.income != null ? x.income : '') + '"></div>' +
+    '<div class="fld"><label>状态</label><select id="hd-active">' +
+      '<option value="1"' + (!x || x.is_active ? ' selected' : '') + '>活跃</option>' +
+      '<option value="0"' + (x && !x.is_active ? ' selected' : '') + '>不活跃</option>' +
+    '</select></div>' +
+  '</div><div class="modal-foot">' +
+    (x ? '<button class="btn btn-danger" id="hd-del">删除</button>' : '') +
+    '<button class="btn btn-line" id="hd-cancel">取消</button>' +
+    '<button class="btn" id="hd-save">保存</button>' +
+  '</div>';
+
+  openModal(h);
+  document.getElementById('hd-cancel').onclick = closeModal;
+  document.getElementById('hd-save').onclick = function(){ saveHost(x); };
+  if(x) document.getElementById('hd-del').onclick = function(){ deleteHost(x); };
+}
+
+async function saveHost(x){
+  var code = v('hd-code');
+  var nick = v('hd-nick');
+  if(!code || !nick){ alert('主播ID 和昵称必填'); return; }
+  var body = {
+    host_code: code,
+    nickname: nick,
+    country_code: v('hd-cc') || null,
+    agency_id: v('hd-ag') || null,
+    sign_date: v('hd-sign') || null,
+    live_days: parseInt(v('hd-days'), 10) || 0,
+    total_hours: parseFloat(v('hd-hours')) || 0,
+    revenue: parseFloat(v('hd-rev')) || 0,
+    income: parseFloat(v('hd-income')) || 0,
+    is_active: v('hd-active') === '1'
+  };
+  try{
+    var hp = {'Content-Type':'application/json','Prefer':'return=minimal'};
+    if(x) await api('/rest/v1/hosts?id=eq.' + x.id, {method:'PATCH', headers:hp, body: JSON.stringify(body)});
+    else  await api('/rest/v1/hosts', {method:'POST', headers:hp, body: JSON.stringify([body])});
+    closeModal();
+    await loadAll();
+  }catch(e){ alert(e.message); }
+}
+
+async function deleteHost(x){
+  if(!confirm('删除主播「' + x.nickname + '」？')) return;
+  try{
+    await api('/rest/v1/hosts?id=eq.' + x.id, { method:'DELETE' });
+    closeModal();
+    await loadAll();
+  }catch(e){ alert(e.message); }
+}
+
 /* ---------- 团队中心 ---------- */
 function renderTeam(){
+  /* 组织架构暂时下线，只保留人员档案；renderTeamTree 保留未删，需要时可恢复 */
+  return renderRoster();
+}
+
+function renderTeamTree(){
   var staff = state.data.staff;
   var admins = staff.filter(function(s){ return s.role === 'admin'; });
   var bds = staff.filter(function(s){ return s.role === 'bd'; });
   var directBds = bds.filter(function(s){ return !s.manager_id; });
   var opsAgencies = state.data.agencies.filter(function(a){ return a.owner_type === 'ops'; });
+
+  if(!admins.length && !bds.length && !opsAgencies.length){
+    return '<div class="panel"><div class="panel-h"><h3>组织架构</h3></div>' +
+      '<div style="padding:26px 20px;text-align:center">' +
+      '<div class="muted" style="line-height:2.1;font-size:13px;max-width:560px;margin:0 auto">' +
+        '这里展示 <b>Admin → BD → 公会</b> 的归属关系。<br>' +
+        'Admin 管 BD，BD 管公会；你自己（运营）可以跳过 Admin，直接管 BD 和公会。<br><br>' +
+        '你现在只有一条自己的档案，所以这里是空的。' +
+      '</div>' +
+      '<button class="btn btn-sm" data-stadd="1" style="margin-top:18px">+ 新增第一个员工</button>' +
+      '</div></div>';
+  }
 
   function agencyCountOf(staffId){
     return state.data.agencies.filter(function(a){ return a.owner_id === staffId; }).length;
@@ -1207,8 +1449,7 @@ function renderTeam(){
   });
 
   // 运营直招区
-  if(directBds.length || opsAgencies.length){
-    h += '<div class="tree-row lv1" style="background:#eff6ff">' +
+  if(directBds.length || opsAgencies.length){    h += '<div class="tree-row lv1" style="background:#eff6ff">' +
       '<span class="tree-name"><span class="tag ops">' + t('ops_tag') + '</span></span>' +
       '<span class="muted" style="margin-left:auto">' + t('tree_bd_count') + ': ' + directBds.length + '　' + t('tree_agency') + ': ' + opsAgencies.length + '</span>' +
     '</div>';
@@ -1227,6 +1468,218 @@ function renderTeam(){
 
   h += '</div></div>';
   return h;
+}
+
+/* ---------- 人员档案 ---------- */var ROLE_LBL = { ops:'运营', admin:'Admin', bd:'BD' };
+var EMP_LBL = { probation:['试用期', '#f59e0b'], confirmed:['已转正', '#16a34a'], offboarded:['已离职', '#94a3b8'] };
+
+function renderRoster(){
+  var all = state.data.staff.slice();
+
+  var active = all.filter(function(s){ return s.employment_status !== 'offboarded'; }).length;
+  var prob = all.filter(function(s){ return s.employment_status === 'probation'; }).length;
+
+  /* 筛选选项从现有数据生成 */
+  var cSeen = {}, cList = [];
+  all.forEach(function(s){ if(s.country_code && !cSeen[s.country_code]){ cSeen[s.country_code] = 1; cList.push(s.country_code); } });
+  cList.sort();
+
+  var pSeen = {}, pList = [];
+  all.forEach(function(s){ var p = (s.position || '').trim(); if(p && !pSeen[p]){ pSeen[p] = 1; pList.push(p); } });
+  pList.sort();
+
+  var cOpts = '<option value="">全部国家</option>' + cList.map(function(c){
+    return '<option value="' + c + '"' + (state.roCountry === c ? ' selected' : '') + '>' + countryName(c) + '</option>';
+  }).join('');
+  var pOpts = '<option value="">全部职位</option>' + pList.map(function(p){
+    return '<option value="' + esc(p) + '"' + (state.roPosition === p ? ' selected' : '') + '>' + esc(p) + '</option>';
+  }).join('');
+  var sOpts = '<option value="">全部状态</option>' +
+    [['probation','试用期'], ['confirmed','已转正'], ['offboarded','已离职']].map(function(x){
+      return '<option value="' + x[0] + '"' + (state.roStatus === x[0] ? ' selected' : '') + '>' + x[1] + '</option>';
+    }).join('');
+
+  var list = all.filter(function(s){
+    if(state.roCountry && s.country_code !== state.roCountry) return false;
+    if(state.roPosition && (s.position || '') !== state.roPosition) return false;
+    if(state.roStatus && s.employment_status !== state.roStatus) return false;
+    if(state.roSearch){
+      var kk = state.roSearch.toLowerCase();
+      var hay = ((s.name || '') + ' ' + (s.staff_code || '') + ' ' + (s.phone || '') +
+                 ' ' + (s.email || '') + ' ' + (s.note || '')).toLowerCase();
+      if(hay.indexOf(kk) < 0) return false;
+    }
+    return true;
+  });
+
+  var order = { ops:0, admin:1, bd:2 };
+  list.sort(function(a, b){
+    if((order[a.role] || 9) !== (order[b.role] || 9)) return (order[a.role] || 9) - (order[b.role] || 9);
+    return String(a.name || '').localeCompare(String(b.name || ''));
+  });
+
+  var h = '<div class="panel"><div class="panel-h">' +
+    '<input id="ro-q" placeholder="搜索姓名 / 工号 / 电话 / 邮箱" value="' + esc(state.roSearch) + '" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;min-width:170px;max-width:280px;flex:1">' +
+    '<select id="ro-cc">' + cOpts + '</select>' +
+    '<select id="ro-pos">' + pOpts + '</select>' +
+    '<select id="ro-st">' + sOpts + '</select>' +
+    '<button class="btn btn-sm" id="st-add">+ 新增员工</button>' +
+  '</div><div class="count-line">在职 ' + active + ' 人' +
+    (prob ? '　<span style="color:#f59e0b">试用期 ' + prob + ' 人</span>' : '') +
+    '　·　筛选结果 <b>' + list.length + '</b> 人</div><div class="panel-b">';
+
+  if(!list.length){
+    h += '<div class="empty">' + (all.length ? '没有匹配的员工' : '还没有员工档案') + '</div>';
+  }else{
+    h += '<div class="table-scroll"><table><thead><tr>' +
+      '<th>工号</th><th>姓名</th><th>角色</th><th>职位</th><th>国家</th><th>上级</th>' +
+      '<th>联系方式</th><th>邮箱</th><th>用工状态</th><th>入职日</th><th>试用期到期</th>' +
+      '<th class="num">基本薪资</th><th>备注</th><th style="width:66px"></th>' +
+      '</tr></thead><tbody>';
+
+    list.forEach(function(s){
+      var mgr = s.manager_id ? state.data.staff.filter(function(x){ return x.id === s.manager_id; })[0] : null;
+      var emp = EMP_LBL[s.employment_status] || ['—', '#94a3b8'];
+      var dl = s.probation_end_date ? daysLeft(s.probation_end_date) : null;
+      var probTxt = s.probation_end_date || '—';
+      if(s.employment_status === 'probation' && dl !== null){
+        probTxt += dl < 0
+          ? ' <span style="color:#dc2626">逾期' + Math.abs(dl) + '</span>'
+          : ' <span class="muted">' + dl + '天</span>';
+      }
+      h += '<tr>' +
+        '<td class="muted">' + esc(s.staff_code || '') + '</td>' +
+        '<td><b>' + esc(s.name) + '</b></td>' +
+        '<td>' + (ROLE_LBL[s.role] || s.role) + '</td>' +
+        '<td class="muted">' + esc(s.position || '—') + '</td>' +
+        '<td>' + (s.country_code ? countryName(s.country_code) : '—') + '</td>' +
+        '<td class="muted">' + esc(mgr && mgr.name ? mgr.name : '直属运营') + '</td>' +
+        '<td class="muted">' + esc(s.phone || '—') + '</td>' +
+        '<td class="muted">' + esc(s.email || '—') + '</td>' +
+        '<td><span style="color:' + emp[1] + '">' + emp[0] + '</span></td>' +
+        '<td class="muted">' + (s.join_date || '—') + '</td>' +
+        '<td>' + probTxt + '</td>' +
+        '<td class="num">' + (s.base_salary ? fmtNum(s.base_salary) + ' ' + esc(s.currency || '') : '—') + '</td>' +
+        '<td class="note-cell" title="' + esc(s.note || '') + '">' + (s.note ? esc(String(s.note).slice(0, 18)) : '—') + '</td>' +
+        '<td><button class="btn btn-line btn-sm" data-stedit="' + s.id + '">编辑</button></td>' +
+      '</tr>';
+    });
+    h += '</tbody></table></div>';
+  }
+  h += '</div></div>';
+  return h;
+}
+
+function openStaffForm(id){
+  var s = id ? state.data.staff.filter(function(x){ return x.id === id; })[0] : null;
+
+  var cOpts = '<option value="">—</option>' + state.data.countries.map(function(c){
+    var nm = state.lang === 'zh' ? (c.name_cn || c.name_en) : (c.name_en || c.name_cn);
+    return '<option value="' + c.code + '"' + (s && s.country_code === c.code ? ' selected' : '') + '>' + esc(nm) + '</option>';
+  }).join('');
+
+  var mOpts = '<option value="">无（直属运营）</option>' + state.data.staff
+    .filter(function(x){ return x.employment_status !== 'offboarded' && (!s || x.id !== s.id); })
+    .map(function(x){
+      return '<option value="' + x.id + '"' + (s && s.manager_id === x.id ? ' selected' : '') + '>' +
+        esc(x.name) + ' · ' + (ROLE_LBL[x.role] || x.role) + '</option>';
+    }).join('');
+
+  var rOpts = [['bd','BD（商务拓展）'], ['admin','Admin（本地主管）'], ['ops','运营（我自己）']].map(function(x){
+    return '<option value="' + x[0] + '"' + (s && s.role === x[0] ? ' selected' : (!s && x[0] === 'bd' ? ' selected' : '')) + '>' + x[1] + '</option>';
+  }).join('');
+
+  var eOpts = [['probation','试用期'], ['confirmed','已转正'], ['offboarded','已离职']].map(function(x){
+    return '<option value="' + x[0] + '"' + (s && s.employment_status === x[0] ? ' selected' : '') + '>' + x[1] + '</option>';
+  }).join('');
+
+  var CURRENCIES = ['PKR','INR','BDT','IDR','THB','VND','PHP','MYR','SGD','AED','SAR','EGP','TRY','USD','CNY'];
+  var cuOpts = '<option value="">—</option>' + CURRENCIES.map(function(c){
+    return '<option value="' + c + '"' + (s && s.currency === c ? ' selected' : '') + '>' + c + '</option>';
+  }).join('');
+
+  var h = '<h3>' + (s ? '编辑员工 · ' + esc(s.name) : '新增员工') + '</h3><div class="form-grid">' +
+    '<div class="fld"><label>姓名 *</label><input id="st-name" value="' + esc(s ? s.name : '') + '"></div>' +
+    '<div class="fld"><label>角色 *</label><select id="st-role">' + rOpts + '</select></div>' +
+    '<div class="fld"><label>职位</label><input id="st-pos" value="' + esc(s ? (s.position || '') : '') + '" placeholder="商务拓展专员"></div>' +
+    '<div class="fld"><label>国家</label><select id="st-cc">' + cOpts + '</select></div>' +
+    '<div class="fld"><label>联系方式</label><input id="st-phone" value="' + esc(s ? (s.phone || '') : '') + '" placeholder="+92 300 1234567"></div>' +
+    '<div class="fld"><label>邮箱</label><input id="st-email" value="' + esc(s ? (s.email || '') : '') + '"></div>' +
+    '<div class="fld"><label>上级</label><select id="st-mgr">' + mOpts + '</select></div>' +
+    '<div class="fld"><label>证件号 / 身份信息</label><input id="st-id" value="' + esc(s ? (s.id_number || '') : '') + '" placeholder="护照号 / 身份证号"></div>' +
+    '<div class="fld"><label>用工状态 *</label><select id="st-emp">' + eOpts + '</select></div>' +
+    '<div class="fld"><label>入职日期</label><input id="st-join" type="date" value="' + (s && s.join_date ? s.join_date : '') + '"></div>' +
+    '<div class="fld"><label>试用期到期 <span class="muted">（试用期必填）</span></label><input id="st-probe" type="date" value="' + (s && s.probation_end_date ? s.probation_end_date : '') + '"></div>' +
+    '<div class="fld"><label>转正日期</label><input id="st-confirm" type="date" value="' + (s && s.confirmed_at ? s.confirmed_at : '') + '"></div>' +
+    '<div class="fld"><label>离职日期</label><input id="st-leave" type="date" value="' + (s && s.leave_date ? s.leave_date : '') + '"></div>' +
+    '<div class="fld"><label>基本薪资</label><input id="st-salary" type="number" min="0" step="0.01" value="' + (s && s.base_salary ? s.base_salary : '') + '"></div>' +
+    '<div class="fld"><label>币种</label><select id="st-curr">' + cuOpts + '</select></div>' +
+    '<div class="fld"><label>发薪渠道</label><input id="st-pay" value="' + esc(s ? (s.payment_channel || '') : '') + '" placeholder="银行 / Payoneer / 现金"></div>' +
+    '<div class="fld full"><label>备注</label><textarea id="st-note" style="min-height:56px">' + esc(s ? (s.note || '') : '') + '</textarea></div>' +
+  '</div><div class="modal-foot">' +
+    (s ? '<button class="btn btn-danger" id="st-del">删除</button>' : '') +
+    '<button class="btn btn-line" id="st-cancel">取消</button>' +
+    '<button class="btn" id="st-save">保存</button>' +
+  '</div>';
+
+  openModal(h);
+  document.getElementById('st-cancel').onclick = closeModal;
+  document.getElementById('st-save').onclick = function(){ saveStaff(s); };
+  if(s) document.getElementById('st-del').onclick = function(){ deleteStaff(s); };
+}
+
+async function saveStaff(s){
+  var name = v('st-name');
+  if(!name){ alert('姓名必填'); return; }
+  var emp = v('st-emp');
+  var probe = v('st-probe');
+  if(emp === 'probation' && !probe){ alert('用工状态是「试用期」时必须填试用期到期日'); return; }
+
+  var role = v('st-role');
+  var body = {
+    name: name,
+    role: role,
+    country_code: v('st-cc') || null,
+    manager_id: v('st-mgr') || null,
+    phone: v('st-phone') || null,
+    email: v('st-email') || null,
+    position: v('st-pos') || null,
+    id_number: v('st-id') || null,
+    employment_status: emp,
+    join_date: v('st-join') || null,
+    probation_end_date: probe || null,
+    confirmed_at: v('st-confirm') || null,
+    leave_date: v('st-leave') || null,
+    base_salary: parseFloat(v('st-salary')) || 0,
+    currency: v('st-curr') || null,
+    payment_channel: v('st-pay') || null,
+    note: v('st-note') || null
+  };
+  if(role === 'ops') body.manager_id = null;
+
+  try{
+    var hp = {'Content-Type':'application/json','Prefer':'return=minimal'};
+    if(s) await api('/rest/v1/staff?id=eq.' + s.id, {method:'PATCH', headers:hp, body: JSON.stringify(body)});
+    else  await api('/rest/v1/staff', {method:'POST', headers:hp, body: JSON.stringify([body])});
+    closeModal();
+    await loadAll();
+  }catch(e){ alert(e.message); }
+}
+
+async function deleteStaff(s){
+  if(!confirm('删除员工「' + s.name + '」？\n\n注意：如果他名下还有 BD 或公会，需要先转走。')) return;
+  try{
+    await api('/rest/v1/staff?id=eq.' + s.id, { method:'DELETE' });
+    closeModal();
+    await loadAll();
+  }catch(e){
+    var msg = String(e.message || '');
+    if(msg.indexOf('foreign key') >= 0 || msg.indexOf('violates') >= 0){
+      alert('删不掉：这名员工名下还有 BD 或公会。\n\n请先到人员档案里把他负责的公会转给别人，或改成「已离职」而不是删除。');
+    }else{
+      alert(msg);
+    }
+  }
 }
 
 /* ============================================================
@@ -3129,6 +3582,7 @@ function bindShell(){
     b.onclick = function(){
       stopTzTimer(); stopClockTimer();
       state.page = b.getAttribute('data-page'); state.err = '';
+      state.sort = { key:'', dir:'asc' };
       render();
     };
   });
@@ -3144,6 +3598,7 @@ function bindShell(){
       state.agencyTab = b.getAttribute('data-tab');
       state.filterStatus = ''; state.filterCountry = ''; state.filterSource = '';
       state.filterHasNote = false; state.keyword = ''; state.listPage = 1;
+      state.sort = { key:'', dir:'asc' };
       render();
     };
   });
@@ -3297,6 +3752,65 @@ function bindShell(){
       var s = state.data.scripts.filter(function(x){ return x.id === b.getAttribute('data-copy'); })[0];
       if(s) copyText(s.body_original);
     };
+  });
+
+  var hsQ = document.getElementById('hs-q');
+  if(hsQ) hsQ.oninput = function(){
+    state.hostSearch = hsQ.value;
+    render();
+    var el = document.getElementById('hs-q');
+    if(el){ el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  };
+  var hsCC = document.getElementById('hs-cc');
+  if(hsCC) hsCC.onchange = function(){ state.hostCountry = hsCC.value; render(); };
+  var hsAG = document.getElementById('hs-ag');
+  if(hsAG) hsAG.onchange = function(){ state.hostAgency = hsAG.value; render(); };
+  var hsAct = document.getElementById('hs-act');
+  if(hsAct) hsAct.onchange = function(){ state.hostActiveOnly = hsAct.checked; render(); };
+  var hsAdd = document.getElementById('hs-add');
+  if(hsAdd) hsAdd.onclick = function(){ openHostForm(null); };
+  document.querySelectorAll('[data-hedit]').forEach(function(b){
+    b.onclick = function(e){ e.stopPropagation(); openHostForm(b.getAttribute('data-hedit')); };
+  });
+
+  document.querySelectorAll('[data-sort]').forEach(function(th){
+    th.onclick = function(){
+      var key = th.getAttribute('data-sort');
+      var isNum = th.getAttribute('data-num') === '1';
+      if(state.sort.key === key){
+        state.sort.dir = state.sort.dir === 'asc' ? 'desc' : 'asc';
+      }else{
+        state.sort.key = key;
+        state.sort.dir = isNum ? 'desc' : 'asc';
+      }
+      render();
+    };
+  });
+
+  var roQ = document.getElementById('ro-q');
+  if(roQ) roQ.oninput = function(){
+    state.roSearch = roQ.value;
+    render();
+    var el = document.getElementById('ro-q');
+    if(el){ el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+  };
+  var roCC = document.getElementById('ro-cc');
+  if(roCC) roCC.onchange = function(){ state.roCountry = roCC.value; render(); };
+  var roPos = document.getElementById('ro-pos');
+  if(roPos) roPos.onchange = function(){ state.roPosition = roPos.value; render(); };
+  var roSt = document.getElementById('ro-st');
+  if(roSt) roSt.onchange = function(){ state.roStatus = roSt.value; render(); };
+
+  document.querySelectorAll('[data-teamtab]').forEach(function(b){
+    b.onclick = function(){ state.teamTab = b.getAttribute('data-teamtab'); render(); };
+  });
+  var stAdd = document.getElementById('st-add');
+  if(stAdd) stAdd.onclick = function(){ openStaffForm(null); };
+  document.querySelectorAll('[data-stadd]').forEach(function(b){
+    b.onclick = function(){ openStaffForm(null); };
+  });
+  document.querySelectorAll('[data-stedit]').forEach(function(b){
+    b.onclick = function(e){ e.stopPropagation(); openStaffForm(b.getAttribute('data-stedit')); };
   });
 
   var tkAdd = document.getElementById('tk-add');
