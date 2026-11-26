@@ -450,6 +450,7 @@ const state = {
   holYear: null,
   holMonth: null,
   holCountry: '',
+  holCountryManual: false,
   holKeyOnly: false,
   holView: 'month',
   homeCC: localStorage.getItem('gloc_home_cc') || '',
@@ -745,7 +746,7 @@ function renderShell(){
     '<div class="sidebar-foot">' +
       '<div style="margin-bottom:6px">' + esc(state.session.email || '') + '</div>' +
       '<button id="btn-logout">' + t('logout') + '</button>' +
-      '<span style="color:#3f5f7a;font-size:11px;margin-left:8px">v5.0</span>' +
+      '<span style="color:#3f5f7a;font-size:11px;margin-left:8px">v5.2</span>' +
     '</div>' +
   '</div>' +
   '<div class="main">' +
@@ -2937,6 +2938,17 @@ function locCountryOptions(){
   return arr;
 }
 
+/* 节日日历的国家：优先跟随驾驶舱「本地时间」选的国家 */
+function holCountries(){
+  var list = locCountryOptions();
+  if(!state.holCountry || list.indexOf(state.holCountry) < 0){
+    state.holCountry = (state.homeCC && list.indexOf(state.homeCC) >= 0)
+      ? state.homeCC
+      : (list[0] || '');
+  }
+  return list;
+}
+
 function pad2(n){ return n < 10 ? '0' + n : '' + n; }
 
 function holItemHtml(x){
@@ -2958,9 +2970,112 @@ function holItemHtml(x){
     (x.business_impact ? '<div class="hol-act">业务影响：' + esc(x.business_impact) + '</div>' : '') +
     (x.recommended_activity ? '<div class="hol-act">推荐动作：' + esc(x.recommended_activity) + '</div>' : '') +
     (x.ops_note ? '<div class="hol-act" style="color:#0f172a">📝 ' + esc(x.ops_note) + '</div>' : '') +
-    '<div style="margin-top:7px"><button class="btn btn-line btn-sm" data-holnote="' + x.id + '">' +
-      (x.ops_note ? '改备注' : '加备注') + '</button></div>' +
+    '<div style="margin-top:7px;display:flex;gap:6px;flex-wrap:wrap">' +
+      '<button class="btn btn-line btn-sm" data-holnote="' + x.id + '">' +
+        (x.ops_note ? '改备注' : '加备注') + '</button>' +
+      '<button class="btn btn-line btn-sm" data-holedit="' + x.id + '">编辑</button>' +
+      '<button class="btn btn-line btn-sm" data-holdel="' + x.id + '">删除</button>' +
+    '</div>' +
   '</div></div>';
+}
+
+/* ---------- 节日新增 / 编辑 ---------- */
+function openHolidayForm(id){
+  var x = id ? state.data.holidays.filter(function(h){ return h.id === id; })[0] : null;
+
+  var curCC = x ? (x.country_code || '') : (state.holCountry || '');
+  var cOpts = '<option value=""' + (curCC ? '' : ' selected') + '>通用（多国）</option>' + state.data.countries.map(function(c){
+    var nm = state.lang === 'zh' ? (c.name_cn || c.name_en) : (c.name_en || c.name_cn);
+    return '<option value="' + c.code + '"' + (curCC === c.code ? ' selected' : '') + '>' + esc(nm) + '</option>';
+  }).join('');
+
+  var impOpts = [['high','高'], ['medium','中'], ['low','低']].map(function(o){
+    return '<option value="' + o[0] + '"' + (x && x.importance === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+  }).join('');
+
+  var confOpts = [['confirmed','已确认'], ['estimated_moon','预估（月亮/历法）'], ['unverified','待核实']].map(function(o){
+    return '<option value="' + o[0] + '"' + ((x ? x.date_confidence : 'confirmed') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+  }).join('');
+
+  var relOn = !!(x && x.is_religious);
+  var defaultDate = x ? x.date : (state.holYear && state.holMonth !== null
+    ? (state.holYear + '-' + pad2(state.holMonth + 1) + '-01') : todayStr());
+
+  var h = '<h3>' + (x ? '编辑节日 · ' + esc(x.name_cn) : '新增节日') + '</h3><div class="form-grid">' +
+    '<div class="fld"><label>中文名称 *</label><input id="hf-name" value="' + esc(x ? x.name_cn : '') + '"></div>' +
+    '<div class="fld"><label>英文名称</label><input id="hf-en" value="' + esc(x ? (x.name_en || '') : '') + '"></div>' +
+    '<div class="fld"><label>国家</label><select id="hf-cc">' + cOpts + '</select></div>' +
+    '<div class="fld"><label>重要度</label><select id="hf-imp">' + impOpts + '</select></div>' +
+    '<div class="fld"><label>开始日期 *</label><input id="hf-date" type="date" value="' + defaultDate + '"></div>' +
+    '<div class="fld"><label>结束日期（连休时填）</label><input id="hf-dateEnd" type="date" value="' + (x && x.date_end ? x.date_end : '') + '"></div>' +
+    '<div class="fld"><label>日期可信度</label><select id="hf-conf">' + confOpts + '</select></div>' +
+    '<div class="fld"><label>提前预热天数</label><input id="hf-pre" type="number" min="0" value="' + (x && x.preheat_days != null ? x.preheat_days : '') + '"></div>' +
+    '<div class="fld"><label>是否宗教节日</label><select id="hf-rel">' +
+      '<option value="0"' + (relOn ? '' : ' selected') + '>否</option>' +
+      '<option value="1"' + (relOn ? ' selected' : '') + '>是</option>' +
+    '</select></div>' +
+    '<div class="fld"><label>宗教</label><input id="hf-religion" value="' + esc(x ? (x.religion || '') : '') + '" placeholder="伊斯兰教 / 印度教"></div>' +
+    '<div class="fld full"><label>业务影响</label><textarea id="hf-impact" style="min-height:52px">' + esc(x ? (x.business_impact || '') : '') + '</textarea></div>' +
+    '<div class="fld full"><label>推荐动作</label><textarea id="hf-act" style="min-height:52px">' + esc(x ? (x.recommended_activity || '') : '') + '</textarea></div>' +
+    '<div class="fld full"><label>来源链接</label><input id="hf-src" value="' + esc(x ? (x.source_url || '') : '') + '"></div>' +
+    '<div class="fld full"><label>我的备注</label><textarea id="hf-note" style="min-height:52px">' + esc(x ? (x.ops_note || '') : '') + '</textarea></div>' +
+  '</div><div class="modal-foot">' +
+    (x ? '<button class="btn btn-danger" id="hf-del">删除</button>' : '') +
+    '<button class="btn btn-line" id="hf-cancel">取消</button>' +
+    '<button class="btn" id="hf-save">保存</button>' +
+  '</div>';
+
+  openModal(h);
+  document.getElementById('hf-cancel').onclick = closeModal;
+  document.getElementById('hf-save').onclick = function(){ saveHoliday(x); };
+  if(x) document.getElementById('hf-del').onclick = function(){ deleteHoliday(x.id); };
+}
+
+async function saveHoliday(x){
+  var name = v('hf-name');
+  var date = v('hf-date');
+  if(!name || !date){ alert('中文名称和开始日期必填'); return; }
+  var rel = v('hf-rel') === '1';
+  var body = {
+    name_cn: name,
+    name_en: v('hf-en') || null,
+    country_code: v('hf-cc') || null,
+    date: date,
+    date_end: v('hf-dateEnd') || null,
+    importance: v('hf-imp') || null,
+    date_confidence: v('hf-conf') || 'unverified',
+    is_religious: rel,
+    religion: rel ? (v('hf-religion') || null) : null,
+    business_impact: v('hf-impact') || null,
+    recommended_activity: v('hf-act') || null,
+    preheat_days: v('hf-pre') ? parseInt(v('hf-pre'), 10) : null,
+    source_url: v('hf-src') || null,
+    ops_note: v('hf-note') || null
+  };
+  try{
+    var hp = {'Content-Type':'application/json','Prefer':'return=minimal'};
+    if(x) await api('/rest/v1/holidays?id=eq.' + x.id, {method:'PATCH', headers:hp, body: JSON.stringify(body)});
+    else  await api('/rest/v1/holidays', {method:'POST', headers:hp, body: JSON.stringify([body])});
+    closeModal();
+    await loadAll();
+  }catch(e){
+    var msg = String(e.message || '');
+    if(msg.indexOf('duplicate key') >= 0 || msg.indexOf('unique') >= 0){
+      alert('这个节日在这个国家、这一天已经有了。\n\n要改的话，先去列表里找到它点「编辑」。');
+    }else{
+      alert(msg);
+    }
+  }
+}
+
+async function deleteHoliday(id){
+  var x = state.data.holidays.filter(function(h){ return h.id === id; })[0];
+  if(!confirm('删除节日「' + (x ? x.name_cn : '') + '」？')) return;
+  try{
+    await api('/rest/v1/holidays?id=eq.' + id, { method:'DELETE' });
+    closeModal();
+    await loadAll();
+  }catch(e){ alert(e.message); }
 }
 
 function openHolidayNote(id){
@@ -3002,7 +3117,7 @@ function upcomingHolidays(days){
 }
 
 function renderYearCalendar(all){
-  var countries = locCountryOptions();
+  var countries = holCountries();
   var y = state.holYear;
   var byDay = {};
   all.forEach(function(x){ (byDay[x.date] = byDay[x.date] || []).push(x); });
@@ -3022,6 +3137,7 @@ function renderYearCalendar(all){
     '<button class="btn btn-line btn-sm" data-holnav="nextyear">' + (y + 1) + ' ›</button>' +
     '<label class="chk"><input type="checkbox" id="hol-key"' + (state.holKeyOnly ? ' checked' : '') + '> 只看重点</label>' +
     '<span class="muted" style="font-size:12px;margin-left:auto">全年 ' + all.length + ' 个节日</span>' +
+    '<button class="btn btn-sm" data-holadd="1">+ 新增节日</button>' +
   '</div>';
 
   h += '<div style="padding:14px"><div class="year-grid">';
@@ -3054,8 +3170,7 @@ function renderYearCalendar(all){
 }
 
 function renderHolidays(){
-  var countries = locCountryOptions();
-  if(!state.holCountry || countries.indexOf(state.holCountry) < 0) state.holCountry = countries[0] || '';
+  var countries = holCountries();
   var now = new Date();
   if(state.holYear === null || state.holYear === undefined){
     state.holYear = now.getFullYear();
@@ -3092,6 +3207,7 @@ function renderHolidays(){
     '<button class="btn btn-line btn-sm" data-holnav="next">下月 ›</button>' +
     '<button class="btn btn-line btn-sm" data-holnav="today">今天</button>' +
     '<label class="chk"><input type="checkbox" id="hol-key"' + (state.holKeyOnly ? ' checked' : '') + '> 只看重点</label>' +
+    '<button class="btn btn-sm" data-holadd="1" style="margin-left:auto">+ 新增节日</button>' +
   '</div>';
 
   h += '<div style="padding:14px 14px 0"><div class="cal">';
@@ -4057,7 +4173,11 @@ function bindShell(){
   if(lrk) lrk.onchange = function(){ state.locRisk = lrk.value; render(); };
 
   var hcc = document.getElementById('hol-cc');
-  if(hcc) hcc.onchange = function(){ state.holCountry = hcc.value; render(); };
+  if(hcc) hcc.onchange = function(){
+    state.holCountry = hcc.value;
+    state.holCountryManual = true;   /* 手动选过之后，不再跟随驾驶舱 */
+    render();
+  };
   var hkey = document.getElementById('hol-key');
   if(hkey) hkey.onchange = function(){ state.holKeyOnly = hkey.checked; render(); };
   document.querySelectorAll('[data-holnav]').forEach(function(b){
@@ -4095,11 +4215,21 @@ function bindShell(){
   document.querySelectorAll('[data-holnote]').forEach(function(b){
     b.onclick = function(e){ e.stopPropagation(); openHolidayNote(b.getAttribute('data-holnote')); };
   });
+  document.querySelectorAll('[data-holadd]').forEach(function(b){
+    b.onclick = function(){ openHolidayForm(null); };
+  });
+  document.querySelectorAll('[data-holedit]').forEach(function(b){
+    b.onclick = function(e){ e.stopPropagation(); openHolidayForm(b.getAttribute('data-holedit')); };
+  });
+  document.querySelectorAll('[data-holdel]').forEach(function(b){
+    b.onclick = function(e){ e.stopPropagation(); deleteHoliday(b.getAttribute('data-holdel')); };
+  });
 
   var ckc = document.getElementById('ck-cc');
   if(ckc) ckc.onchange = function(){
     state.homeCC = ckc.value;
     localStorage.setItem('gloc_home_cc', state.homeCC);
+    if(!state.holCountryManual) state.holCountry = state.homeCC;
     render();
   };
 
