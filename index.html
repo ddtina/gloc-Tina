@@ -357,7 +357,7 @@ const T = {
     f_source:'原工作平台 / 来源',
     f_next:'下次跟进', f_notes:'备注',
     import_btn:'批量导入', import_title:'批量导入公会',
-    choose_file:'选择 CSV 文件', encoding:'文件编码', template:'下载模板',
+    choose_file:'选择 Excel / CSV 文件', encoding:'文件编码（CSV 用）', template:'下载模板',
     map_hint:'把表格的列对应到系统字段。「公会名称」和「WhatsApp」至少映射一个。国家会优先从号码前缀自动识别（如 +92 巴基斯坦、+91 印度）。',
     not_mapped:'— 不导入 —', do_import:'开始导入', importing:'导入中…',
     import_result:'导入结果', added:'新增', skipped:'跳过（已存在）', failed:'失败',
@@ -407,7 +407,7 @@ const T = {
     f_source:'Former platform / Source',
     f_next:'Next follow-up', f_notes:'Notes',
     import_btn:'Import', import_title:'Import agencies',
-    choose_file:'Choose CSV file', encoding:'Encoding', template:'Template',
+    choose_file:'Choose Excel / CSV file', encoding:'Encoding (CSV only)', template:'Template',
     map_hint:'Map your columns to system fields. Map at least "Agency name" or "WhatsApp". Country is auto-detected from the phone prefix (e.g. +92 Pakistan).',
     not_mapped:'— skip —', do_import:'Import now', importing:'Importing…',
     import_result:'Import result', added:'Added', skipped:'Skipped (exists)', failed:'Failed',
@@ -745,7 +745,7 @@ function renderShell(){
     '<div class="sidebar-foot">' +
       '<div style="margin-bottom:6px">' + esc(state.session.email || '') + '</div>' +
       '<button id="btn-logout">' + t('logout') + '</button>' +
-      '<span style="color:#3f5f7a;font-size:11px;margin-left:8px">v4.4</span>' +
+      '<span style="color:#3f5f7a;font-size:11px;margin-left:8px">v5.0</span>' +
     '</div>' +
   '</div>' +
   '<div class="main">' +
@@ -1354,7 +1354,10 @@ function renderHosts(){
     '<select id="hs-cc">' + cOpts + '</select>' +
     '<select id="hs-ag">' + aOpts + '</select>' +
     '<label class="chk"><input type="checkbox" id="hs-act"' + (state.hostActiveOnly ? ' checked' : '') + '> 只看活跃</label>' +
-    '<div class="tb-actions"><button class="btn btn-sm" id="hs-add">+ 新增主播</button></div>' +
+    '<div class="tb-actions">' +
+      '<button class="btn btn-sm" id="hs-add">+ 新增主播</button>' +
+      '<button class="btn btn-line btn-sm" id="hs-import">导入 Excel / CSV</button>' +
+    '</div>' +
   '</div><div class="count-line">筛选结果 ' + list.length + ' 人</div><div class="panel-b">';
 
   if(!list.length){
@@ -1388,6 +1391,205 @@ function renderHosts(){
   }
   h += '</div></div>';
   return h;
+}
+
+/* ---------- 主播批量导入 ---------- */
+var HOST_FIELDS = [
+  ['host_code', '主播ID', true],
+  ['nickname', '昵称', true],
+  ['country_code', '国家代码', false],
+  ['agency_name', '所属公会', false],
+  ['sign_date', '签约日期', false],
+  ['live_days', '开播天数', false],
+  ['total_hours', '直播时长', false],
+  ['revenue', '流水', false],
+  ['income', '收益', false]
+];
+var hostImp = { rows: [], headers: [], mapping: {} };
+
+function openHostImport(){
+  hostImp = { rows: [], headers: [], mapping: {} };
+  var h = '<h3>导入主播</h3>' +
+    '<div class="fld"><label>选择文件</label>' +
+      '<input id="hi-file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div>' +
+    '<div class="hint" style="margin-top:8px">' +
+      '支持 <b>Excel（.xlsx）</b> 和 CSV，第一行是表头。<br>' +
+      '主播ID 重复会自动<b>更新</b>，不会重复插入；公会按名称自动匹配，匹配不上先留空。' +
+    '</div>' +
+    '<div id="hi-map" style="margin-top:14px"></div>' +
+    '<div id="hi-preview"></div>' +
+    '<div class="modal-foot">' +
+      '<button class="btn btn-line" id="hi-cancel">取消</button>' +
+      '<button class="btn" id="hi-go">开始导入</button>' +
+    '</div>';
+  openModal(h);
+  document.getElementById('hi-cancel').onclick = closeModal;
+  document.getElementById('hi-file').onchange = readHostFile;
+  document.getElementById('hi-go').onclick = runHostImport;
+}
+
+async function readHostFile(){
+  var inp = document.getElementById('hi-file');
+  var f = inp && inp.files && inp.files[0];
+  if(!f) return;
+  try{
+    var rows = await readTableFile(f, 'utf-8');
+    if(rows.length < 2){
+      document.getElementById('hi-preview').innerHTML = '<div class="err">文件为空或只有表头</div>';
+      return;
+    }
+    hostImp.headers = rows[0];
+    hostImp.rows = rows.slice(1);
+    var guess = {
+      host_code: ['主播id', '主播编号', '主播账号', '账号', 'host', 'id'],
+      nickname: ['昵称', '名字', 'name', 'nick'],
+      country_code: ['国家代码', '国家', 'country', 'code'],
+      agency_name: ['所属公会', '公会', '代理', 'agency'],
+      sign_date: ['签约', '日期', 'sign', 'date'],
+      live_days: ['开播天数', '天数', 'day'],
+      total_hours: ['直播时长', '时长', '小时', 'hour'],
+      revenue: ['流水', 'revenue', 'gmv'],
+      income: ['收益', '收入', 'income']
+    };
+    var map = {};
+    HOST_FIELDS.forEach(function(fd){
+      var kws = guess[fd[0]] || [];
+      for(var i = 0; i < hostImp.headers.length; i++){
+        var hl = String(hostImp.headers[i]).toLowerCase();
+        if(kws.some(function(kw){ return hl.indexOf(kw) >= 0; })){ map[fd[0]] = i; break; }
+      }
+    });
+    hostImp.mapping = map;
+    renderHostMap();
+  }catch(e){
+    document.getElementById('hi-preview').innerHTML = '<div class="err">' + esc('解析失败：' + e.message) + '</div>';
+  }
+}
+
+function renderHostMap(){
+  var h = '<div style="font-size:13px;font-weight:600;margin-bottom:8px">字段对应</div>';
+  HOST_FIELDS.forEach(function(fd){
+    var opts = '<option value="">— 不导入 —</option>' + hostImp.headers.map(function(hd, i){
+      return '<option value="' + i + '"' + (hostImp.mapping[fd[0]] === i ? ' selected' : '') + '>' + esc(hd) + '</option>';
+    }).join('');
+    h += '<div class="map-row"><span>' + fd[1] + (fd[2] ? ' *' : '') + '</span>' +
+      '<select data-hmf="' + fd[0] + '">' + opts + '</select></div>';
+  });
+  h += '<div class="hint">共 ' + hostImp.rows.length + ' 行数据</div>';
+  document.getElementById('hi-map').innerHTML = h;
+  document.querySelectorAll('[data-hmf]').forEach(function(sel){
+    sel.onchange = function(){
+      var k = sel.getAttribute('data-hmf');
+      hostImp.mapping[k] = sel.value === '' ? undefined : Number(sel.value);
+    };
+  });
+
+  var p = '<div class="preview"><table><thead><tr>' +
+    hostImp.headers.map(function(x){ return '<th>' + esc(x) + '</th>'; }).join('') +
+    '</tr></thead><tbody>';
+  hostImp.rows.slice(0, 5).forEach(function(r){
+    p += '<tr>' + hostImp.headers.map(function(_, i){ return '<td>' + esc(r[i] || '') + '</td>'; }).join('') + '</tr>';
+  });
+  p += '</tbody></table></div>';
+  document.getElementById('hi-preview').innerHTML = p;
+}
+
+async function runHostImport(){
+  var m = hostImp.mapping;
+  if(m.host_code === undefined || m.nickname === undefined){
+    alert('至少要把「主播ID」和「昵称」各对上一列');
+    return;
+  }
+  var go = document.getElementById('hi-go');
+  go.disabled = true; go.textContent = '导入中…';
+
+  var byName = {};
+  state.data.agencies.forEach(function(a){ byName[normName(a.name)] = a.id; });
+  var ccSet = {};
+  state.data.countries.forEach(function(c){ ccSet[String(c.code).toUpperCase()] = c.code; });
+
+  function cell(r, k){
+    if(m[k] === undefined) return '';
+    var v = r[m[k]];
+    return String(v === null || v === undefined ? '' : v).trim();
+  }
+  function num(s){ return parseFloat(String(s).replace(/[^\d.\-]/g, '')) || 0; }
+
+  var items = [], bad = 0, noAgency = 0;
+  for(var i = 0; i < hostImp.rows.length; i++){
+    var r = hostImp.rows[i];
+    var code = cell(r, 'host_code');
+    var nick = cell(r, 'nickname');
+    if(!code && !nick){ bad++; continue; }
+    if(!code) code = 'AUTO-' + (i + 1);
+    if(!nick) nick = code;
+
+    var cc = cell(r, 'country_code').toUpperCase();
+    if(cc && !ccSet[cc]) cc = '';
+
+    var agName = cell(r, 'agency_name');
+    var agId = agName ? (byName[normName(agName)] || null) : null;
+    if(agName && !agId) noAgency++;
+
+    items.push({
+      host_code: code,
+      nickname: nick,
+      country_code: cc || null,
+      agency_id: agId,
+      sign_date: normDate(cell(r, 'sign_date')) || null,
+      live_days: Math.round(num(cell(r, 'live_days'))),
+      total_hours: num(cell(r, 'total_hours')),
+      revenue: num(cell(r, 'revenue')),
+      income: num(cell(r, 'income')),
+      is_active: true
+    });
+  }
+
+  /* 同一份文件里 host_code 重复的，只保留最后一条 */
+  var uniq = [], seen = {};
+  for(var k = items.length - 1; k >= 0; k--){
+    if(seen[items[k].host_code]) continue;
+    seen[items[k].host_code] = 1;
+    uniq.unshift(items[k]);
+  }
+
+  var okN = 0, errs = [];
+  for(var b = 0; b < uniq.length; b += 80){
+    var chunk = uniq.slice(b, b + 80);
+    try{
+      await api('/rest/v1/hosts?on_conflict=host_code', {
+        method:'POST',
+        headers:{'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'},
+        body: JSON.stringify(chunk)
+      });
+      okN += chunk.length;
+    }catch(e){
+      for(var q = 0; q < chunk.length; q++){
+        try{
+          await api('/rest/v1/hosts?on_conflict=host_code', {
+            method:'POST',
+            headers:{'Content-Type':'application/json','Prefer':'resolution=merge-duplicates,return=minimal'},
+            body: JSON.stringify([chunk[q]])
+          });
+          okN++;
+        }catch(e2){
+          errs.push(chunk[q].host_code + ' → ' + e2.message);
+        }
+      }
+    }
+    go.textContent = '导入中… ' + Math.min(b + 80, uniq.length) + '/' + uniq.length;
+  }
+
+  go.disabled = false; go.textContent = '开始导入';
+  var msg = '<div class="err" style="background:#dcfce7;border-color:#86efac;color:#166534">' +
+    '导入完成：成功 <b>' + okN + '</b>' +
+    (bad ? '，跳过空行 ' + bad : '') +
+    (noAgency ? '，<span style="color:#92400e">' + noAgency + ' 条未匹配到公会</span>' : '') +
+    (errs.length ? '，失败 ' + errs.length : '') + '</div>';
+  if(noAgency) msg += '<div class="hint">未匹配到公会的主播已导入，但所属公会为空。公会名要和「公会中心」里的名称完全一致。</div>';
+  if(errs.length) msg += '<div class="hint">' + errs.slice(0, 8).map(esc).join('<br>') + '</div>';
+  document.getElementById('hi-preview').innerHTML = msg;
+  await loadAll();
 }
 
 function openHostForm(id){
@@ -2139,6 +2341,147 @@ async function removeAgency(a){
   }catch(e){ alert(e.message); }
 }
 
+/* ============================================================
+   Excel (.xlsx) 解析
+   xlsx = ZIP + XML，不用任何第三方库：
+   浏览器自带 DecompressionStream 解压，DOMParser 解析 XML
+   ============================================================ */
+function xU16(b, o){ return b[o] | (b[o + 1] << 8); }
+function xU32(b, o){ return (b[o] | (b[o+1] << 8) | (b[o+2] << 16) | (b[o+3] << 24)) >>> 0; }
+
+function zipIndex(buf){
+  var eocd = -1;
+  for(var i = buf.length - 22; i >= 0 && i >= buf.length - 66000; i--){
+    if(buf[i] === 0x50 && buf[i+1] === 0x4b && buf[i+2] === 0x05 && buf[i+3] === 0x06){ eocd = i; break; }
+  }
+  if(eocd < 0) throw new Error('不是有效的 xlsx 文件');
+  var count = xU16(buf, eocd + 10);
+  var start = xU32(buf, eocd + 16);
+  var files = {};
+  var p = start;
+  for(var n = 0; n < count; n++){
+    if(!(buf[p] === 0x50 && buf[p+1] === 0x4b && buf[p+2] === 0x01 && buf[p+3] === 0x02)) break;
+    var method = xU16(buf, p + 10);
+    var csize  = xU32(buf, p + 20);
+    var nlen   = xU16(buf, p + 28);
+    var elen   = xU16(buf, p + 30);
+    var clen   = xU16(buf, p + 32);
+    var loff   = xU32(buf, p + 42);
+    var nm = new TextDecoder('utf-8').decode(buf.subarray(p + 46, p + 46 + nlen));
+    files[nm] = { method: method, csize: csize, loff: loff };
+    p += 46 + nlen + elen + clen;
+  }
+  return files;
+}
+
+async function zipRead(buf, ent){
+  var p = ent.loff;
+  var nlen = xU16(buf, p + 26);
+  var elen = xU16(buf, p + 28);
+  var s = p + 30 + nlen + elen;
+  var data = buf.subarray(s, s + ent.csize);
+  if(ent.method === 0) return new TextDecoder('utf-8').decode(data);
+  if(typeof DecompressionStream === 'undefined'){
+    throw new Error('当前浏览器不支持解压 xlsx，请在 Excel 里另存为 CSV 再导入');
+  }
+  var stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return await new Response(stream).text();
+}
+
+function colNum(ref){
+  var s = String(ref || '').replace(/[^A-Z]/g, '');
+  var n = 0;
+  for(var i = 0; i < s.length; i++) n = n * 26 + (s.charCodeAt(i) - 64);
+  return n > 0 ? n - 1 : 0;
+}
+
+/* 按本地名取节点：兼容带命名空间前缀（x:c）和不带前缀两种情况 */
+function xmlTags(el, name){
+  if(!el) return [];
+  if(el.getElementsByTagNameNS){
+    var a = el.getElementsByTagNameNS('*', name);
+    if(a && a.length) return a;
+  }
+  return el.getElementsByTagName(name);
+}
+
+async function parseXlsx(arrayBuffer){
+  var buf = new Uint8Array(arrayBuffer);
+  var files = zipIndex(buf);
+  var sheet = 'xl/worksheets/sheet1.xml';
+  if(!files[sheet]){
+    var k = Object.keys(files).filter(function(n){ return /^xl\/worksheets\/sheet\d+\.xml$/.test(n); })[0];
+    if(!k) throw new Error('xlsx 里找不到工作表');
+    sheet = k;
+  }
+  var sst = [];
+  if(files['xl/sharedStrings.xml']){
+    var sdoc = new DOMParser().parseFromString(await zipRead(buf, files['xl/sharedStrings.xml']), 'application/xml');
+    var sis = xmlTags(sdoc, 'si');
+    for(var i = 0; i < sis.length; i++){
+      var ts = xmlTags(sis[i], 't');
+      var str = '';
+      for(var j = 0; j < ts.length; j++) str += ts[j].textContent || '';
+      sst.push(str);
+    }
+  }
+  var doc = new DOMParser().parseFromString(await zipRead(buf, files[sheet]), 'application/xml');
+  var rows = [];
+  var rowEls = xmlTags(doc, 'row');
+  for(var r = 0; r < rowEls.length; r++){
+    var cells = xmlTags(rowEls[r], 'c');
+    var arr = [];
+    for(var c = 0; c < cells.length; c++){
+      var cell = cells[c];
+      var t = cell.getAttribute('t');
+      var vEl = xmlTags(cell, 'v')[0];
+      var val = '';
+      if(t === 's'){
+        var si = vEl ? parseInt(vEl.textContent, 10) : -1;
+        val = (si >= 0 && sst[si] !== undefined) ? sst[si] : '';
+      }else if(t === 'inlineStr'){
+        var it = xmlTags(cell, 't')[0];
+        val = it ? it.textContent : '';
+      }else{
+        val = vEl ? vEl.textContent : '';
+      }
+      arr[colNum(cell.getAttribute('r'))] = String(val === null || val === undefined ? '' : val);
+    }
+    var out = [];
+    for(var q = 0; q < arr.length; q++) out.push(arr[q] === undefined ? '' : arr[q]);
+    rows.push(out);
+  }
+  return rows.filter(function(row){ return row.some(function(x){ return String(x).trim() !== ''; }); });
+}
+
+/* 统一入口：按文件内容判断是 xlsx 还是 csv */
+async function readTableFile(file, encoding){
+  var buf = await file.arrayBuffer();
+  var head = new Uint8Array(buf.slice(0, 4));
+  var isZip = head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04;
+  var name = String(file.name || '').toLowerCase();
+  if(isZip || name.slice(-5) === '.xlsx'){
+    return await parseXlsx(buf);
+  }
+  var text = new TextDecoder(encoding || 'utf-8').decode(new Uint8Array(buf));
+  return parseCSV(text.replace(/^\uFEFF/, ''));
+}
+
+/* 把各种写法的日期归一成 YYYY-MM-DD；兼容 Excel 序列号 */
+function normDate(v){
+  var s = String(v || '').trim();
+  if(!s) return '';
+  var m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/.exec(s);
+  if(m) return m[1] + '-' + pad2(+m[2]) + '-' + pad2(+m[3]);
+  m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/.exec(s);
+  if(m) return m[3] + '-' + pad2(+m[1]) + '-' + pad2(+m[2]);
+  var n = Number(s);
+  if(isFinite(n) && n > 20000 && n < 80000){
+    return new Date(Date.UTC(1899, 11, 30) + n * 86400000).toISOString().slice(0, 10);
+  }
+  return '';
+}
+
 /* ---------- CSV 解析 ---------- */
 function parseCSV(text){
   var rows = [], cur = [], field = '', inQ = false;
@@ -2192,7 +2535,7 @@ function openImport(){
     return '<option value="' + c.code + '">' + esc(nm) + '（' + c.code + '）</option>';
   }).join('');
   var h = '<h3>' + t('import_title') + '</h3>' +
-    '<div class="fld"><label>' + t('choose_file') + '</label><input id="imp-file" type="file" accept=".csv,text/csv"></div>' +
+    '<div class="fld"><label>' + t('choose_file') + '</label><input id="imp-file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div>' +
     '<div class="form-grid" style="margin-top:10px">' +
       '<div class="fld"><label>' + t('encoding') + '</label>' +
         '<select id="imp-enc"><option value="utf-8">UTF-8</option><option value="gbk">GBK / GB18030</option></select></div>' +
@@ -2215,26 +2558,20 @@ function openImport(){
   document.getElementById('imp-go').onclick = runImport;
 }
 
-function readImportFile(){
+async function readImportFile(){
   var inp = document.getElementById('imp-file');
   if(inp.files && inp.files[0]) importFile = inp.files[0];
   if(!importFile){ alert(t('pick_file_first')); return; }
   var enc = document.getElementById('imp-enc').value;
-  var fr = new FileReader();
-  fr.onload = function(){
-    try{
-      var text = new TextDecoder(enc).decode(new Uint8Array(fr.result));
-      parseAndMap(text);
-    }catch(e){
-      document.getElementById('imp-preview').innerHTML = '<div class="err">' + esc(t('parse_fail') + ': ' + e.message) + '</div>';
-    }
-  };
-  fr.readAsArrayBuffer(importFile);
+  try{
+    parseAndMapRows(await readTableFile(importFile, enc));
+  }catch(e){
+    document.getElementById('imp-preview').innerHTML =
+      '<div class="err">' + esc((t('parse_fail')) + '：' + e.message) + '</div>';
+  }
 }
 
-function parseAndMap(text){
-  text = text.replace(/^\uFEFF/, '');
-  var rows = parseCSV(text);
+function parseAndMapRows(rows){
   if(rows.length < 2){
     document.getElementById('imp-preview').innerHTML = '<div class="err">' + t('parse_fail') + '</div>';
     return;
@@ -3851,6 +4188,8 @@ function bindShell(){
   if(hsAct) hsAct.onchange = function(){ state.hostActiveOnly = hsAct.checked; render(); };
   var hsAdd = document.getElementById('hs-add');
   if(hsAdd) hsAdd.onclick = function(){ openHostForm(null); };
+  var hsImp = document.getElementById('hs-import');
+  if(hsImp) hsImp.onclick = openHostImport;
   document.querySelectorAll('[data-hedit]').forEach(function(b){
     b.onclick = function(e){ e.stopPropagation(); openHostForm(b.getAttribute('data-hedit')); };
   });
