@@ -9,10 +9,14 @@
 <title>Global Live Ops Center</title>
 <style>
 :root{
-  --bg:#f8fafc; --sidebar:#0f172a; --sidebar2:#1e293b;
+  --bg:#f6f8fb; --sidebar:#0f172a; --sidebar2:#1e293b;
   --card:#fff; --border:#e2e8f0; --text:#0f172a; --muted:#64748b;
   --primary:#2563eb; --green:#16a34a; --yellow:#f59e0b; --red:#dc2626;
+  --r-sm:8px; --r-md:10px; --r-lg:14px;
+  --sh-sm:0 1px 2px rgba(15,23,42,.04);
+  --sh-md:0 6px 20px rgba(15,23,42,.09);
 }
+*:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
 body{
@@ -24,9 +28,16 @@ button{font-family:inherit;font-size:inherit;cursor:pointer;border:none;backgrou
 input,select{font-family:inherit;font-size:16px}
 a{color:var(--primary);text-decoration:none}
 
+/* 全局滚动条 */
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:5px}
+::-webkit-scrollbar-thumb:hover{background:#94a3b8}
+
 /* ---------- 登录 ---------- */
 .login-wrap{flex:1;width:100%;display:flex;align-items:center;justify-content:center;padding:24px}
-.login-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:32px;width:100%;max-width:380px;box-shadow:0 2px 12px rgba(15,23,42,.06)}
+.login-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:32px;width:100%;max-width:380px;box-shadow:0 2px 12px rgba(15,23,42,.06);position:relative;overflow:hidden}
+.login-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#2563eb,#7c3aed 55%,#06b6d4)}
 .login-card h1{font-size:19px;margin-bottom:4px}
 .login-card p.sub{color:var(--muted);font-size:13px;margin-bottom:24px}
 .field{margin-bottom:14px}
@@ -46,8 +57,10 @@ a{color:var(--primary);text-decoration:none}
 .brand span{display:block;font-size:11px;color:#64748b;margin-top:2px}
 .nav-item{display:flex;align-items:center;gap:9px;padding:10px;border-radius:8px;color:#cbd5e1;margin-bottom:2px;width:100%;text-align:left;min-height:42px}
 .nav-item:hover{background:var(--sidebar2)}
-.nav-item.active{background:var(--primary);color:#fff}
+.nav-item.active{background:var(--primary);color:#fff;box-shadow:0 3px 10px rgba(37,99,235,.35)}
 .nav-item .ic{width:18px;text-align:center;font-size:14px}
+.nav-sep{font-size:10px;color:#475569;letter-spacing:.12em;padding:15px 10px 6px;font-weight:600}
+.nav-sep:first-of-type{padding-top:4px}
 .sidebar-foot{margin-top:auto;padding:10px;font-size:11px;color:#475569}
 .sidebar-foot button{color:#94a3b8;font-size:11px;text-decoration:underline}
 
@@ -69,12 +82,15 @@ a{color:var(--primary);text-decoration:none}
 .clock-card .n{font-size:12px;color:var(--muted);margin-top:6px}
 @media (max-width:760px){.clock-bar{grid-template-columns:1fr}.clock-card .v{font-size:26px}}
 
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px}
-.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+@media (max-width:1100px){.cards{grid-template-columns:repeat(2,1fr)}}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;box-shadow:var(--sh-sm)}
+.card[data-page]{transition:box-shadow .16s,border-color .16s,transform .16s}
+.card[data-page]:hover{box-shadow:var(--sh-md);border-color:#bfdbfe;transform:translateY(-2px)}
 .card .k{font-size:12px;color:var(--muted);margin-bottom:8px}
 .card .v{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
 .card .n{font-size:11px;color:var(--muted);margin-top:6px}
-.panel{background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:18px}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:18px;box-shadow:var(--sh-sm)}
 .panel-h{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--border);flex-wrap:wrap}
 .panel-h h3{font-size:14px;font-weight:600;flex:1}
 .panel-b{padding:0}
@@ -96,14 +112,16 @@ th.sorted{color:var(--primary);background:#eff6ff}
 .table-scroll::-webkit-scrollbar-thumb:hover{background:#94a3b8}
 
 table{width:100%;border-collapse:collapse}
-th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--border);font-size:13px;white-space:nowrap}
+th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--border);font-size:13px;white-space:nowrap}
+tbody tr{transition:background .12s}
 th{background:#f8fafc;color:var(--muted);font-weight:500;font-size:12px;position:sticky;top:0}
 tbody tr:hover{background:#f8fafc}
 tbody tr:last-child td{border-bottom:none}
 .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;line-height:18px;white-space:nowrap}
 .num{font-variant-numeric:tabular-nums;text-align:right}
 .muted{color:var(--muted)}
-.empty{padding:40px 20px;text-align:center;color:var(--muted);font-size:13px}
+.empty{padding:44px 20px;text-align:center;color:var(--muted);font-size:13px;line-height:1.9}
+.empty::before{content:'◌';display:block;font-size:26px;color:#cbd5e1;margin-bottom:4px;line-height:1}
 .tree-row{display:flex;align-items:center;gap:10px;padding:11px 16px;border-bottom:1px solid var(--border)}
 .tree-row:last-child{border-bottom:none}
 .tree-row.lv1{background:#f8fafc}
@@ -230,6 +248,13 @@ tbody tr:last-child td{border-bottom:none}
 .modal-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:20px;flex-wrap:wrap}
 .btn-danger{background:var(--red);color:#fff}
 .btn-line{background:#fff;border:1px solid var(--border);color:var(--text)}
+.btn{transition:filter .12s,background .12s,border-color .12s}
+.btn:hover:not(:disabled){filter:brightness(.95)}
+.btn-line:hover:not(:disabled){background:#f8fafc;border-color:#cbd5e1;filter:none}
+.btn-ghost:hover{background:#e2e8f0}
+/* 工具栏：筛选在左，操作按钮归组靠右 */
+.tb-actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.panel-h>select,.panel-h>.chk,.panel-h>input[type=date]{flex:0 0 auto}
 .hint{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.7}
 .map-row{display:grid;grid-template-columns:1.1fr 1fr;gap:10px;align-items:center;margin-bottom:8px}
 .map-row span{font-size:13px}
@@ -251,6 +276,7 @@ tbody tr:last-child td{border-bottom:none}
   .brand span{display:none}
   .sidebar nav{display:flex;gap:6px;flex:0 0 auto}
   .nav-item{width:auto;flex:0 0 auto;margin:0;padding:8px 12px;min-height:38px}
+  .nav-sep{display:none}
   .nav-item .lbl{white-space:nowrap}
   .sidebar-foot{margin-left:auto;padding:0;flex:0 0 auto;display:flex;align-items:center;gap:10px}
   .sidebar-foot>div{display:none}
@@ -289,7 +315,14 @@ const CONFIG = {
 const T = {
   zh: {
     app:'Global Live Ops', sub:'海外直播运营工作台',
-    nav_dash:'驾驶舱', nav_tasks:'任务', nav_hosts:'主播', nav_agency:'公会中心', nav_team:'团队中心',
+    nav_dash:'驾驶舱', nav_tasks:'任务', nav_hosts:'主播',
+    card_guild:'总公会', card_signed:'已签约公会', card_hosts:'总主播', card_dealers:'总币商',
+    card_bd:'总 BD', card_admin:'总 Admin', card_tasks:'待处理任务', card_holidays:'近 60 天节日',
+    sub_bd:'业务拓展', sub_admin:'本地运营', sub_dealer:'充值渠道', sub_holidays:'接下来 60 天',
+    conv_suffix:'% 转化', to_sign:'待签约', late_n:'项逾期', no_late:'没有逾期任务',
+    tab_dealer:'币商', type_guild:'公会', type_dealer:'币商', dealer_hint:'还没启用「币商」分类。',
+    f_all_country:'全部国家', f_all_platform:'全部平台', f_has_note:'只看有备注', export_csv:'导出 CSV',
+    col_source:'原平台', col_note:'备注', filter_result:'筛选结果', unit_items:'条', unit_page:'页', nav_agency:'公会中心', nav_team:'团队中心',
     logout:'退出登录', refresh:'刷新', lang:'EN',
     login_title:'登录工作台', login_sub:'用你在 Supabase 建的账号登录',
     email:'邮箱', password:'密码', login:'登录', logging_in:'登录中…',
@@ -336,7 +369,14 @@ const T = {
   },
   en: {
     app:'Global Live Ops', sub:'Overseas Live Streaming Ops',
-    nav_dash:'Dashboard', nav_tasks:'Tasks', nav_hosts:'Hosts', nav_agency:'Agencies', nav_team:'Team',
+    nav_dash:'Dashboard', nav_tasks:'Tasks', nav_hosts:'Hosts',
+    card_guild:'Total Agencies', card_signed:'Signed', card_hosts:'Total Hosts', card_dealers:'Total Resellers',
+    card_bd:'Total BDs', card_admin:'Total Admins', card_tasks:'Open Tasks', card_holidays:'Holidays 60d',
+    sub_bd:'Business dev', sub_admin:'Local ops', sub_dealer:'Top-up channel', sub_holidays:'Next 60 days',
+    conv_suffix:'% signed', to_sign:'none signed', late_n:'overdue', no_late:'none overdue',
+    tab_dealer:'Reseller', type_guild:'Agency', type_dealer:'Reseller', dealer_hint:'Reseller category is not enabled yet.',
+    f_all_country:'All countries', f_all_platform:'All platforms', f_has_note:'Has notes only', export_csv:'Export CSV',
+    col_source:'Source', col_note:'Notes', filter_result:'Results', unit_items:'', unit_page:'page', nav_agency:'Agencies', nav_team:'Team',
     logout:'Sign out', refresh:'Refresh', lang:'中文',
     login_title:'Sign in', login_sub:'Use the account you created in Supabase',
     email:'Email', password:'Password', login:'Sign in', logging_in:'Signing in…',
@@ -561,6 +601,10 @@ async function loadAll(){
       api('/rest/v1/tasks?select=*&order=created_at.desc')
     ]);
     state.data.agencies = r[0] || [];
+    /* 是否已启用「合作方类型」字段（11_agency_type.sql）；未启用时降级，不发送该字段 */
+    state.hasAgencyType = state.data.agencies.some(function(a){
+      return Object.prototype.hasOwnProperty.call(a, 'agency_type');
+    });
     state.data.staff    = r[1] || [];
     state.data.countries= r[2] || [];
     state.data.metrics  = r[3] || [];
@@ -672,18 +716,22 @@ function bindLogin(){
 
 function renderShell(){
   var nav = [
+    ['__sep','每日'],
     ['dash','📊','nav_dash'],
     ['tasks','✅','nav_tasks'],
     ['agency','🏢','nav_agency'],
     ['hosts','🎤','nav_hosts'],
     ['team','👥','nav_team'],
+    ['__sep','资料'],
     ['scripts','💬','nav_scripts'],
     ['loc','🌍','nav_loc'],
     ['rank','📈','nav_rank'],
+    ['__sep','工具'],
     ['ai','🤖','nav_ai'],
     ['settings','⚙️','nav_settings']
   ];
   var navHtml = nav.map(function(n){
+    if(n[0] === '__sep') return '<div class="nav-sep">' + n[1] + '</div>';
     return '<button class="nav-item ' + (state.page === n[0] ? 'active' : '') + '" data-page="' + n[0] + '">' +
       '<span class="ic">' + n[1] + '</span><span class="lbl">' + t(n[2]) + '</span></button>';
   }).join('');
@@ -697,7 +745,7 @@ function renderShell(){
     '<div class="sidebar-foot">' +
       '<div style="margin-bottom:6px">' + esc(state.session.email || '') + '</div>' +
       '<button id="btn-logout">' + t('logout') + '</button>' +
-      '<span style="color:#3f5f7a;font-size:11px;margin-left:8px">v3.8</span>' +
+      '<span style="color:#3f5f7a;font-size:11px;margin-left:8px">v4.4</span>' +
     '</div>' +
   '</div>' +
   '<div class="main">' +
@@ -863,15 +911,22 @@ function renderDash(){
   var lateTasks = openTasks.filter(function(t){ return t.due_date && t.due_date < todayStr(); });
   var hol60 = upcomingHolidays(60);
 
+  var guilds = ags.filter(function(a){ return a.agency_type !== 'coin_dealer'; });
+  var dealers = ags.filter(function(a){ return a.agency_type === 'coin_dealer'; });
+  var signed = guilds.filter(function(a){ return ACTIVE_STATUS.indexOf(a.status) >= 0; });
+  var rate = guilds.length ? Math.round(signed.length / guilds.length * 100) : 0;
+
   var html = renderClockBar() + '<div class="cards">' +
-    cardLink('公会总数', ags.length, '', 'agency') +
-    card('已入驻公会', active.length, '') +
-    card('活跃主播', activeHosts, '本月') +
-    card('总 BD', bds.length, '业务拓展') +
-    card('总 Admin', admins.length, '本地运营') +
+    cardLink('总公会', guilds.length, '', 'agency', 'prospect') +
+    cardLink('已签约公会', signed.length,
+      guilds.length ? rate + '% 转化' : '待签约', 'agency', 'active') +
+    cardLink('总主播', state.data.hosts.length, '', 'hosts') +
+    cardLink('总币商', dealers.length, '充值渠道', 'agency', 'dealer') +
+    cardLink('总 BD', bds.length, '业务拓展', 'team') +
+    cardLink('总 Admin', admins.length, '本地运营', 'team') +
     cardLink('待处理任务', openTasks.length,
       lateTasks.length ? '<span style="color:#dc2626">' + lateTasks.length + ' 项逾期</span>' : '没有逾期任务', 'tasks') +
-    card('近 60 天节日', hol60.length, '接下来 60 天') +
+    cardLink('近 60 天节日', hol60.length, '接下来 60 天', 'loc', 'holiday') +
   '</div>';
 
   /* 全球概览 + 快速操作 */
@@ -979,8 +1034,9 @@ function renderDash(){
 function card(k, v, n){
   return '<div class="card"><div class="k">' + k + '</div><div class="v">' + fmtNum(v) + '</div>' + (n ? '<div class="n">' + n + '</div>' : '') + '</div>';
 }
-function cardLink(k, v, n, page){
-  return '<div class="card" style="cursor:pointer" data-page="' + page + '" title="点击进入">' +
+function cardLink(k, v, n, page, tab){
+  return '<div class="card" style="cursor:pointer" data-page="' + page + '"' +
+    (tab ? ' data-gotab="' + tab + '"' : '') + ' title="点击进入">' +
     '<div class="k">' + k + ' <span style="color:#94a3b8">›</span></div>' +
     '<div class="v">' + fmtNum(v) + '</div>' + (n ? '<div class="n">' + n + '</div>' : '') + '</div>';
 }
@@ -990,7 +1046,17 @@ function renderAgency(){
   var html = '<div class="tabs">' +
     '<button data-tab="prospect" class="' + (state.agencyTab === 'prospect' ? 'on' : '') + '">' + t('tab_prospect') + '</button>' +
     '<button data-tab="active" class="' + (state.agencyTab === 'active' ? 'on' : '') + '">' + t('tab_active') + '</button>' +
+    '<button data-tab="dealer" class="' + (state.agencyTab === 'dealer' ? 'on' : '') + '">' + t('tab_dealer') + '</button>' +
   '</div>';
+
+  if(state.agencyTab === 'dealer' && !state.hasAgencyType){
+    html += '<div class="banner">' + t('dealer_hint') + '<br>' +
+      (state.lang === 'zh'
+        ? '去 Supabase SQL Editor 执行 <b>supabase/11_agency_type.sql</b>，刷新后这里就能录币商了。'
+        : 'Run <b>supabase/11_agency_type.sql</b> in the Supabase SQL editor, then refresh.') +
+    '</div>';
+    return html;
+  }
 
   var dupN = 0;
   (function(){
@@ -1017,13 +1083,13 @@ function renderAgency(){
   });
   sList.sort(function(x, y){ return x === '' ? 1 : y === '' ? -1 : x.localeCompare(y); });
 
-  var cOpts = '<option value="">全部国家</option>' + cList.map(function(c){
+  var cOpts = '<option value="">' + t('f_all_country') + '</option>' + cList.map(function(c){
     return '<option value="' + c + '"' + (state.filterCountry === c ? ' selected' : '') + '>' + countryName(c) + '</option>';
   }).join('');
 
   var curSrc = state.filterSource === '__NONE__' ? '' : state.filterSource;
   var srcOn = !!state.filterSource;
-  var sOpts = '<option value="">全部平台</option>' + sList.map(function(s){
+  var sOpts = '<option value="">' + t('f_all_platform') + '</option>' + sList.map(function(s){
     var label = s === '' ? '（未标注平台）' : s;
     var val = s === '' ? '__none__' : s;
     var sel = (srcOn && curSrc === s) ? ' selected' : '';
@@ -1040,12 +1106,14 @@ function renderAgency(){
       '<select id="fct">' + cOpts + '</select>' +
       '<select id="fsrc">' + sOpts + '</select>' +
       '<select id="fst">' + stOpts + '</select>' +
-      '<label class="chk"><input type="checkbox" id="fnote"' + (state.filterHasNote ? ' checked' : '') + '> 只看有备注</label>' +
-      '<button class="btn btn-sm" id="btn-add-agency">+ ' + t('add_agency') + '</button>' +
-      '<button class="btn btn-line btn-sm" id="btn-import">' + t('import_btn') + '</button>' +
-      '<button class="btn btn-line btn-sm" id="btn-export">导出 CSV</button>' +
+      '<label class="chk"><input type="checkbox" id="fnote"' + (state.filterHasNote ? ' checked' : '') + '> ' + t('f_has_note') + '</label>' +
+      '<div class="tb-actions">' +
+        '<button class="btn btn-sm" id="btn-add-agency">+ ' + t('add_agency') + '</button>' +
+        '<button class="btn btn-line btn-sm" id="btn-import">' + t('import_btn') + '</button>' +
+        '<button class="btn btn-line btn-sm" id="btn-export">' + t('export_csv') + '</button>' +
+      '</div>' +
     '</div>' +
-    '<div class="panel-b">' + (state.agencyTab === 'prospect' ? tableProspect() : tableActive()) + '</div>' +
+    '<div class="panel-b">' + (state.agencyTab === 'active' ? tableActive() : tableProspect()) + '</div>' +
   '</div>';
   return html;
 }
@@ -1078,7 +1146,10 @@ function sortList(list, getter, numKeys){
 }
 
 function filteredAgencies(activeMode){
+  var wantDealer = (state.agencyTab === 'dealer');
   var list = state.data.agencies.filter(function(a){
+    var isDealer = (a.agency_type === 'coin_dealer');
+    if(wantDealer !== isDealer) return false;
     var isActive = ACTIVE_STATUS.indexOf(a.status) >= 0;
     return activeMode ? isActive : !isActive;
   });
@@ -1128,7 +1199,7 @@ function pagerHtml(p){
 function refreshList(){
   var p = document.querySelector('.panel-b');
   if(!p) return;
-  p.innerHTML = state.agencyTab === 'prospect' ? tableProspect() : tableActive();
+  p.innerHTML = state.agencyTab === 'active' ? tableActive() : tableProspect();
   bindListEvents();
 }
 
@@ -1172,7 +1243,7 @@ function tableProspect(){
     '<div class="table-scroll"><table><thead><tr>' +
     '<th style="width:52px">#</th>' +
     sortTh(t('col_name'), 'name') + sortTh(t('col_country'), 'country_code') +
-    '<th>' + t('col_contact') + '</th><th>原平台</th><th>备注</th>' +
+    '<th>' + t('col_contact') + '</th><th>' + t('col_source') + '</th><th>' + t('col_note') + '</th>' +
     sortTh(t('col_status'), 'status') + sortTh(t('col_next'), 'next_followup_at') +
     '</tr></thead><tbody>';
   p.rows.forEach(function(a, idx){
@@ -1268,7 +1339,7 @@ function renderHosts(){
   all.forEach(function(x){ if(x.country_code && !cSeen[x.country_code]){ cSeen[x.country_code] = 1; cList.push(x.country_code); } });
   cList.sort();
 
-  var cOpts = '<option value="">全部国家</option>' + cList.map(function(c){
+  var cOpts = '<option value="">' + t('f_all_country') + '</option>' + cList.map(function(c){
     return '<option value="' + c + '"' + (state.hostCountry === c ? ' selected' : '') + '>' + countryName(c) + '</option>';
   }).join('');
 
@@ -1283,7 +1354,7 @@ function renderHosts(){
     '<select id="hs-cc">' + cOpts + '</select>' +
     '<select id="hs-ag">' + aOpts + '</select>' +
     '<label class="chk"><input type="checkbox" id="hs-act"' + (state.hostActiveOnly ? ' checked' : '') + '> 只看活跃</label>' +
-    '<button class="btn btn-sm" id="hs-add">+ 新增主播</button>' +
+    '<div class="tb-actions"><button class="btn btn-sm" id="hs-add">+ 新增主播</button></div>' +
   '</div><div class="count-line">筛选结果 ' + list.length + ' 人</div><div class="panel-b">';
 
   if(!list.length){
@@ -1488,7 +1559,7 @@ function renderRoster(){
   all.forEach(function(s){ var p = (s.position || '').trim(); if(p && !pSeen[p]){ pSeen[p] = 1; pList.push(p); } });
   pList.sort();
 
-  var cOpts = '<option value="">全部国家</option>' + cList.map(function(c){
+  var cOpts = '<option value="">' + t('f_all_country') + '</option>' + cList.map(function(c){
     return '<option value="' + c + '"' + (state.roCountry === c ? ' selected' : '') + '>' + countryName(c) + '</option>';
   }).join('');
   var pOpts = '<option value="">全部职位</option>' + pList.map(function(p){
@@ -1523,7 +1594,7 @@ function renderRoster(){
     '<select id="ro-cc">' + cOpts + '</select>' +
     '<select id="ro-pos">' + pOpts + '</select>' +
     '<select id="ro-st">' + sOpts + '</select>' +
-    '<button class="btn btn-sm" id="st-add">+ 新增员工</button>' +
+    '<div class="tb-actions"><button class="btn btn-sm" id="st-add">+ 新增员工</button></div>' +
   '</div><div class="count-line">在职 ' + active + ' 人' +
     (prob ? '　<span style="color:#f59e0b">试用期 ' + prob + ' 人</span>' : '') +
     '　·　筛选结果 <b>' + list.length + '</b> 人</div><div class="panel-b">';
@@ -1750,10 +1821,16 @@ async function openAgencyForm(id){
     return '<option value="' + p[0] + '"' + (a && a.intent_level === p[0] ? ' selected' : '') + '>' + p[1] + '</option>';
   }).join('');
 
+  var curType = a ? (a.agency_type || 'guild') : (state.agencyTab === 'dealer' ? 'coin_dealer' : 'guild');
+  var tyOpts = [['guild', t('type_guild')], ['coin_dealer', t('type_dealer')]].map(function(x){
+    return '<option value="' + x[0] + '"' + (curType === x[0] ? ' selected' : '') + '>' + x[1] + '</option>';
+  }).join('');
+
   var h = '<h3>' + (a ? t('edit') + ' · ' + esc(a.name) : t('add_agency')) + '</h3><div class="form-grid">' +
     '<div class="fld full"><label>' + t('f_name') + ' *</label><input id="a-name" value="' + esc(a ? a.name : '') + '"></div>' +
     '<div class="fld"><label>' + t('f_country') + ' *</label><select id="a-country">' + cOpts + '</select></div>' +
     '<div class="fld"><label>' + t('f_status') + '</label><select id="a-status">' + stOpts + '</select></div>' +
+    (state.hasAgencyType ? '<div class="fld"><label>类型</label><select id="a-type">' + tyOpts + '</select></div>' : '') +
     '<div class="fld"><label>' + t('f_owner_name') + '</label><input id="a-oname" value="' + esc(a ? a.owner_name : '') + '"></div>' +
     '<div class="fld"><label>' + t('f_owner') + '</label><select id="a-owner">' + sOpts + '</select></div>' +
     '<div class="fld"><label>' + t('f_whatsapp') + '</label><input id="a-wa" value="' + esc(a ? a.whatsapp : '') + '"></div>' +
@@ -2040,6 +2117,7 @@ async function saveAgency(a){
     next_followup_at: v('a-next') ? v('a-next') + 'T09:00:00' : null,
     notes: v('a-notes') || null
   };
+  if(state.hasAgencyType) body.agency_type = v('a-type') || 'guild';
   if(ACTIVE_STATUS.indexOf(status) >= 0 && !(a && a.signed_at)){
     body.signed_at = new Date().toISOString().slice(0,10);
   }
@@ -2337,8 +2415,8 @@ function renderSettings(){
   var ops = state.data.staff.filter(function(s){ return s.role === 'ops'; })[0];
   var demoN = state.data.agencies.filter(function(a){ return a.is_demo; }).length;
   var h = '<div class="panel"><div class="panel-h"><h3>' + t('my_profile') + '</h3></div><div style="padding:4px 16px 14px">' +
-    '<div class="kv"><span>Email</span><b>' + esc(state.session.email || '') + '</b></div>' +
-    '<div class="kv"><span>Ops</span><b>' + esc(ops ? ops.name : '—') + '</b></div>' +
+    '<div class="kv"><span>登录邮箱</span><b>' + esc(state.session.email || '') + '</b></div>' +
+    '<div class="kv"><span>运营负责人</span><b>' + esc(ops ? ops.name : '—') + '</b></div>' +
     '<div class="kv"><span>' + t('data_count') + '</span><b>' + state.data.agencies.length + '</b></div>' +
     '</div></div>';
 
@@ -3581,8 +3659,12 @@ function bindShell(){
   document.querySelectorAll('[data-page]').forEach(function(b){
     b.onclick = function(){
       stopTzTimer(); stopClockTimer();
-      state.page = b.getAttribute('data-page'); state.err = '';
+      var pg = b.getAttribute('data-page');
+      var tb = b.getAttribute('data-gotab');
+      state.page = pg; state.err = '';
       state.sort = { key:'', dir:'asc' };
+      if(pg === 'agency' && tb) state.agencyTab = tb;
+      if(pg === 'loc' && tb) state.locTab = tb;
       render();
     };
   });
